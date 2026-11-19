@@ -1,0 +1,1 @@
+Aucune contribution extérieure est acceptée.
