@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 # Projet Usine 4.0 : Groupe 4
+=======
+# Projet Usine 4.0 : groupe 42
+>>>>>>> 55bdaac77eb85426fd4e341cb84e5b43f129d286
 
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-blue.svg)](https://www.python.org/)
 [![Package Manager](https://img.shields.io/badge/package%20manager-uv-blueviolet.svg)](https://docs.astral.sh/uv/)
