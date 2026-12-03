@@ -1,0 +1,24 @@
+kaggle_handles:
+  neu_det_dataset: "zy12345/neudet"
+  skab_dataset: "caesarlupum/benckmark-anomaly-timeseries-skab"
+
+local_paths:
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  interim_dir: "data/interim"
+
+App:
+  name: "Usine 4.0"
+  version: "alpha"
+
+  datasets:
+    force_redownload: false # force me retéléchargement des données
+    seed: 42
+
+    defaults_ratios: &defaults_ratios
+      train: 0.7
+      val: 0.15
+      test: 0.15
+
+    neu_ratios: *defaults_ratios
+    skab_ratios: *defaults_ratios
