@@ -1,7 +1,7 @@
 """Téléchargement idempotent des datasets depuis Kaggle."""
 import logging              # Logger, print
 import shutil               # Copie de dossiers entiers
-# Manipule les chemins comme des objets, indépendament du système
+# Manipule les chemins comme des objets, indépendamment du système
 from pathlib import Path
 
 import kagglehub            # La BDD
@@ -26,7 +26,7 @@ def download_dataset(handle: str, raw_dir: Path, force: bool = False) -> Path:
     raw_dir = Path(raw_dir)
     marker = ROOT / raw_dir / MARKER
 
-    # le fichier .download_complete permet de vérifié si le dataset à déjà été télécharger
+    # le fichier .download_complete permet de vérifier si le dataset a déjà été téléchargé
     if marker.exists() and not force:
         LOGGER.info(
             f"Dataset {handle} déjà présent dans {raw_dir}, rien à faire.")
@@ -52,8 +52,8 @@ def download(handle: str, raw_dir: Path, force: bool = False) -> Path:
         raw_dir (str): _description_
         force (bool, optional): _description_. Defaults to False.
     """
-    assert handle != "", "Aucun lien kaggle donnée"
-    assert raw_dir, "Aucun dossier de destination donnée"
+    assert handle != "", "Aucun lien kaggle donné"
+    assert raw_dir, "Aucun dossier de destination donné"
 
     result_path = download_dataset(handle, raw_dir, force)
     return result_path

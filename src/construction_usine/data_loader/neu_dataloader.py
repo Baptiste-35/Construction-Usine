@@ -57,7 +57,7 @@ def parse_annotation(xml_path: Path, dataset_dir: Path) -> dict:
     filename = root.findtext("filename", default=xml_path.stem)
     image_id = Path(filename).stem
 
-    # Créer le chemin complet vers l'image (suppositipon)
+    # Crée le chemin complet vers l'image (supposition)
     file_path = dataset_dir / "IMAGES" / filename
 
     # Vérification réel de la précense de l'image dans les dossiers
@@ -321,7 +321,7 @@ def get_transforms(train: bool = False) -> v2.Compose:
     """Construit la chaîne de transformations pour un découpage.
 
     Args:
-        train: Si ``True``, ajoute des augmentations (flips horizontal et vertical).
+        train: Si ``True``, ajoute des augmentations (flips horizontaux et verticaux).
             Les boîtes englobantes sont transformées en même temps que l'image.
 
     Returns:
@@ -403,7 +403,7 @@ def get_dataloaders(
 def make_pytorch_dataloader() -> dict[str, DataLoader]:
     """
     applique la pipeline complète de configuration et création des dataloaders.
-    Ceux ci sont sauvegardé sous processed
+    Ceux-ci sont sauvegardés sous processed
 
     Returns:
         _type_: _description_

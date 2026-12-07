@@ -12,7 +12,7 @@ App:
   version: "alpha"
 
   datasets:
-    force_redownload: false # force me retéléchargement des données
+    force_redownload: false # force le re-téléchargement des données
     seed: 42
 
     defaults_ratios: &defaults_ratios

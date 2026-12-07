@@ -1,7 +1,7 @@
 """Chargement et fusion des fichiers de configuration YAML."""
 from copy import deepcopy                   # permet de fusionné des yaml
 from pathlib import Path
-# mot clé Any : peux prendre n'importe quel type (python)
+# mot-clé Any : peut prendre n'importe quel type (python)
 from typing import Any
 import logging
 
@@ -19,11 +19,11 @@ Config = dict[str, Any]                     # Typage simple du fichier yaml
 
 class ConfigController():
     """Classe Config Controller.
-    Elle gère le chargement des fichiers .yaml et sert de point d'entrée de référénces pour tous les parmaètres de l'application.
+    Elle gère le chargement des fichiers .yaml et sert de point d'entrée de références pour tous les paramètres de l'application.
 
     Raises:
         ValueError: _description_
-        FileNotFoundError: Les fichiers n'on pas été trouvés
+        FileNotFoundError: Les fichiers n'ont pas été trouvés
         ValueError: _description_
     """
 
