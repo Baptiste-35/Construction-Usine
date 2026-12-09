@@ -61,7 +61,7 @@ def parse_annotation(xml_path: Path, dataset_dir: Path) -> dict:
     file_path = dataset_dir / "IMAGES" / filename
 
     # Vérification réel de la précense de l'image dans les dossiers
-    if not Path(file_path).exists:
+    if not Path(file_path).exists():
         raise FileNotFoundError(
             f"Image introuvable pour l'annotation {xml_path.name}")
 
