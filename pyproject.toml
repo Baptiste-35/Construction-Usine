@@ -26,3 +26,30 @@ construction-usine = "construction_usine:main"
 [build-system]
 requires = ["uv_build>=0.12.20,<0.13.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.7",
+]
+
+[tool.ruff]
+line-length = 100          # 79 en PEP 8 stricte, 88-100 en entreprise
+target-version = "py311"
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle (erreurs PEP 8)
+    "W",   # pycodestyle (avertissements PEP 8)
+    "F",   # Pyflakes (variables/imports inutilisés, wildcard *)
+    "I",   # isort (tri alphabétique et groupement des imports)
+    "B",   # flake8-bugbear (pièges classiques Python)
+    "UP",  # pyupgrade (modernisation syntaxe Python 3.10+)
+    "N",   # pep8-naming (CamelCase pour classes, snake_case pour fonctions)
+    "D",   # pydocstyle (conventions des docstrings)
+]
+ignore = [
+    "D100", # Ignorer docstring manquante en haut de module si non souhaité
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"      # Vérifie le format Args: / Returns: / Raises:

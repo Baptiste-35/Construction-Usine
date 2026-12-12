@@ -1,9 +1,11 @@
 """Chargement et fusion des fichiers de configuration YAML."""
-from copy import deepcopy                   # permet de fusionné des yaml
+
+import logging
+from copy import deepcopy  # permet de fusionné des yaml
 from pathlib import Path
+
 # mot-clé Any : peut prendre n'importe quel type (python)
 from typing import Any
-import logging
 
 import yaml
 
@@ -14,30 +16,42 @@ ROOT = Path(__file__).resolve().parents[2]  # Racine du projet
 # Toujours None, mais quand la classe est initialisé on ne peut plus le changer
 CONFIGURATION = None
 
-Config = dict[str, Any]                     # Typage simple du fichier yaml
+Config = dict[str, Any]  # Typage simple du fichier yaml
 
-
-class ConfigController():
+class ConfigController:
     """Classe Config Controller.
-    Elle gère le chargement des fichiers .yaml et sert de point d'entrée de références pour tous les paramètres de l'application.
+
+    Elle gère le chargement des fichiers .yaml et sert de point d'entrée
+    de références pour tous les paramètres de l'application.
 
     Raises:
         ValueError: _description_
         FileNotFoundError: Les fichiers n'ont pas été trouvés
         ValueError: _description_
+
     """
 
-    paths_to_config = None
-    cfg = None
-
     def __init__(self, *paths_to_config: str | Path):
+        """Chargement de la configuration YAML.
+
+        Args:
+            path_to_config (str | Path, optional): Lien vers le / les fichiers (sous forme de liste) de configuration. Defaults to "config/default.yaml".
+
+        """
         LOGGER.info(msg="Chargement de la configuration")
         self.paths_to_config = paths_to_config
-        self.cfg = self.load_config(*self.paths_to_config)
+
+        self.cfg = None
+
+        config = self.load_config(*self.paths_to_config)
+        self.cfg = config
 
     def load_config(self, *paths: str | Path) -> Config:
-        """
-        Charge un ou plusieurs YAML. Les suivants surchargent les précédents.
+        """Charge un ou plusieurs YAML. Les suivants surchargent les précédents.
+
+        Args:
+            paths (str | Path, optional): Lien vers le / les fichiers
+            (sous forme de liste) de configuration. Defaults to "config/default.yaml".
 
         Raises:
             ValueError: _description_
@@ -47,25 +61,23 @@ class ConfigController():
         Returns:
             Config: dictionnaire de configuration
         """
-
         if self.cfg is not None:
             return self.cfg
 
         if not paths:
-            raise ValueError(
-                "load_config() attend au moins un chemin de fichier.")
+            raise ValueError("load_config() attend au moins un chemin de fichier.")
 
         cfg: Config = {}
         for path in paths:
             path = Path(path)
             if not path.is_file():
-                raise FileNotFoundError(
-                    f"Fichier de config introuvable : {path}")
+                raise FileNotFoundError(f"Fichier de config introuvable : {path}")
             with path.open(encoding="utf-8") as f:
                 content = yaml.safe_load(f) or {}
             if not isinstance(content, dict):
                 raise ValueError(
-                    f"{path} doit contenir un mapping YAML au premier niveau.")
+                    f"{path} doit contenir un mapping YAML au premier niveau."
+                )
             cfg = self._deep_merge(cfg, content)
 
         return cfg
@@ -82,14 +94,14 @@ class ConfigController():
 
     @staticmethod
     def get_config(*path_to_config: str | Path):
-        """
-        Design pattern Singleton.
+        """Design pattern Singleton.
 
         Args:
-            path_to_config (str | Path, optional): Lien vers le / les fichiers (sous forme de liste) de configuration. Defaults to "config/default.yaml".
+            path_to_config (str | Path, optional): Lien vers le / les fichiers
+            (sous forme de liste) de configuration. Defaults to "config/default.yaml".
 
         Returns:
-            _type_: _description_
+            dict: configuration YAML complète
         """
         global CONFIGURATION
         if CONFIGURATION is None:

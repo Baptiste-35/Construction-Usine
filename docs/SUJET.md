@@ -23,13 +23,27 @@ et à quelles conditions.
 Concevoir, évaluer et défendre un système d'inspection des tôles et un système de surveillance des pompes,
 puis faire une recommandation à l'usine. Les trois parties sont obligatoires.
 
+
+EN AMMONT : 
+- créer le dataloader SKAB
+- Mettre en place le notebook / rapport final Marimo (montrer les données, fiches de décisions...)
+
 1. Inspection des tôles : reconnaître le type d'un défaut et le localiser sur la tôle (NEU-DET).
-2. Défauts rares : comment traiter un type de défaut dont on n'a qu'une quinzaine d'images ? Vous choisissez
+   - Créer une baseline : Histogramme, SVM.... + métriques 
+   - Créer le modèle retenu : YOLO, YOLO + SAM ? ....
+   - Comparer les deux modèles et choisir le meilleur + fiche de décision
+2. Défauts rares (FINIR LE 1 AVANT): comment traiter un type de défaut dont on n'a qu'une quinzaine d'images ? Vous choisissez
    le type de défaut et le réduisez vous-mêmes à 15 images dans l'entraînement, puis vous mesurez ce que le
    système perd sur ce défaut et ce que vos solutions lui font regagner.
+    - Data augmentation : rotation, translation, zoom, bruit, éclairage, etc.
+    - Utiliser des techniques de transfer learning pour améliorer les performances sur les défauts rares
+    - Comparer les performances des modèles avec et sans data augmentation
 3. Maintenance des pompes (séries temporelles) : détecter les anomalies de fonctionnement d'une pompe à partir
    de ses capteurs (jeu SKAB, anomalies réelles étiquetées), assez tôt pour intervenir. Cette partie ne
    concerne pas les tôles : c'est un second besoin de la même usine.
+    - Créer la baseline (copie, moyenne...)
+    - Créer le modèle de deep learning
+    - fiche de décision
 
 Le reste est à vous : les modèles, la façon de découper le problème (un classifieur puis un détecteur, un
 détecteur seul, autre chose), les métriques, les seuils, les données supplémentaires si vous en trouvez de
