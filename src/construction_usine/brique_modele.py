@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.25.0"
+__generated_with = "0.25.2"
 app = marimo.App(
     width="medium",
     app_title="Usine 4.0 - Brique à nommer",
@@ -23,7 +23,7 @@ def _():
     import tp_utils as tp
 
     plt.rcParams["figure.dpi"] = 90
-    return mo, np, plt, torch, tp
+    return mo, tp
 
 
 @app.cell(hide_code=True)
@@ -39,13 +39,14 @@ def _(mo):
       `brique1_classification.py` ; le sujet est dans `projet/SUJET.md`),
       puis ouvrez la copie : `marimo edit projet/brique1_classification.py`.
     - Les fonctions fournies restent accessibles par `tp.` (chargement des données, affichage, cache).
-      Les fonctions que vous avez écrites dans un TD ne s'importent pas d'un notebook à l'autre : copiez dans
-      une cellule de cette brique celles dont vous avez besoin.
-    - Dans une cellule, une variable dont le nom commence par un tiret bas reste locale à la cellule.
+      Les fonctions que vous avez écrites dans un TD ne s'importent pas d'un notebook à l'autre :
+       copiez dans une cellule de cette brique celles dont vous avez besoin.
+    - Dans une cellule, une variable dont le nom commence par un
+    tiret bas reste locale à la cellule.
     - Fixez les graines (`tp.fixer_graine(0)`) et gardez les résultats des calculs longs
       (`tp.sauver_cache`, `tp.charger_cache`) pour ne pas les relancer à chaque ouverture.
-    - Ne réglez rien sur le jeu de test : gardez une partie des données pour la validation, et ne mesurez sur
-      le test qu'une fois vos choix faits.
+    - Ne réglez rien sur le jeu de test : gardez une partie des données pour la validation,
+    et ne mesurez sur le test qu'une fois vos choix faits.
     - Remplacez les `...` par votre travail et supprimez ce mode d'emploi avant le rendu.
     """)
     return
@@ -70,7 +71,7 @@ def _(tp):
     # (images_train, y_train, images_val, y_val, images_test, y_test,
     #  noms) = tp.charger_neu(n_train_par_classe=30, n_val_par_classe=20, n_test_par_classe=100)
     dossier_donnees = tp.DONNEES
-    return (dossier_donnees,)
+    return
 
 
 @app.cell(hide_code=True)
@@ -78,7 +79,8 @@ def _(mo):
     mo.md(r"""
     ## 2. La baseline classique
 
-    Une méthode sans réseau de neurones, raisonnable pour ce problème : laquelle, pourquoi, quel score ?
+    Une méthode sans réseau de neurones, raisonnable pour ce problème :
+    laquelle, pourquoi, quel score ?
 
     ...
     """)
@@ -98,7 +100,8 @@ def _(mo):
     mo.md(r"""
     ## 3. L'approche par deep learning
 
-    Quel modèle, quelle stratégie d'adaptation, quels réglages essayés (comparés sur la validation) ?
+    Quel modèle, quelle stratégie d'adaptation,
+    quels réglages essayés (comparés sur la validation) ?
 
     ...
     """)
@@ -118,7 +121,8 @@ def _(mo):
     mo.md(r"""
     ## 4. Résultats et analyse
 
-    Tableau comparatif (mêmes données, même métrique pour toutes les méthodes), cas d'échec, seuil ou réglage
+    Tableau comparatif (mêmes données, même métrique pour toutes les méthodes),
+    cas d'échec, seuil ou réglage
     retenu et sa justification en termes de coût métier.
 
     ...
@@ -128,7 +132,8 @@ def _(mo):
 
 @app.cell
 def _(mo, score_baseline, score_modele, tp):
-    # Une ligne par méthode, la même métrique pour toutes ; ajoutez ensuite vos figures et vos cas d'échec.
+    # Une ligne par méthode, la même métrique pour toutes ;
+    # ajoutez ensuite vos figures et vos cas d'échec.
     tableau_final = [
         {"méthode": "baseline classique", "score sur le test": score_baseline},
         {"méthode": "deep learning", "score sur le test": score_modele},
@@ -144,10 +149,10 @@ def _(mo):
 
     | Rubrique | Votre réponse |
     |---|---|
-    | Problème métier | ... |
-    | Baseline classique et son score | ... |
-    | Modèle retenu et pourquoi | ... |
-    | Métrique principale et score obtenu | ... |
+    | Problème métier |  |
+    | Baseline classique et son score |  |
+    | Modèle retenu et pourquoi |   |
+    | Métrique principale et score obtenu |  |
     | Seuil ou réglage retenu, justification métier | ... |
     | Coût (annotation, entraînement, inférence, matériel) | ... |
     | Principaux cas d'échec | ... |
