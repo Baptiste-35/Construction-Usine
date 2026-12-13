@@ -1,6 +1,7 @@
 import logging
 from collections import Counter
 
+import pandas as pd
 from torch.utils.data import DataLoader
 import torch
 
@@ -118,3 +119,16 @@ def report_class_balance(
 
     rare = [c for c in classes if total[c] / grand_total < rare_factor * uniform]
     return {"total": total, "rare": rare, "imbalance_ratio": ratio}
+
+
+def plot_skab(skab_dataframe: pd.DataFrame, columns_to_display: list[str]):
+    _fig, _ax = plt.subplots(1, 1, figsize=(9, 6.2))
+    for col in columns_to_display:
+        _ax.plot(skab_dataframe["datetime"], skab_dataframe[col], label=col)
+
+    title = ", ".join(columns_to_display)
+
+    _ax.set_title("Affichage de "+title, fontsize=9)
+    _ax.legend(fontsize=7)
+
+    plt.show()
