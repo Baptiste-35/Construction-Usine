@@ -8,7 +8,7 @@ from pathlib import Path
 
 import kagglehub  # La BDD
 
-from construction_usine.config import ROOT
+from construction_usine.tools.config import ROOT
 
 # Init logger
 LOGGER = logging.getLogger()

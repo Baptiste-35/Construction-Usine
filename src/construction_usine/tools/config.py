@@ -11,7 +11,7 @@ import yaml
 
 # Va afficher le nom du fichier comme logger
 LOGGER = logging.getLogger("Configuration")
-ROOT = Path(__file__).resolve().parents[2]  # Racine du projet
+ROOT = Path(__file__).resolve().parents[3]  # Racine du projet
 
 # Toujours None, mais quand la classe est initialisé on ne peut plus le changer
 CONFIGURATION = None

@@ -29,7 +29,7 @@ from torch.utils.data import DataLoader, Dataset
 from torchvision import tv_tensors
 from torchvision.transforms import v2
 
-from construction_usine.config import ROOT, ConfigController
+from construction_usine.tools.config import ROOT, ConfigController
 
 SPLITS = ("train", "val", "test")
 HANDLER = dict[str, Any]
@@ -156,6 +156,20 @@ class NEUDETController:
             "seed": cfg["App"]["datasets"]["seed"],
             "ratios": cfg["App"]["datasets"]["neu_ratios"],
         }
+
+    def get_classes(self):
+        """Retourne toutes les classes de défauts extraites du dataset
+
+        Returns:
+            list[str]: Liste contenant les classes de défauts
+        """
+        classes_path = ROOT / self.config_handler["processed_dir"] / "classes.json"
+
+        with open(classes_path, "r") as file:
+            data = json.load(file)
+
+        return data
+
 
     @staticmethod
     def collate_fn(batch: list[tuple]) -> tuple:
@@ -458,6 +472,7 @@ class NEUDETController:
                         for n_image, loader in loaders.items())
         )
         return loaders
+
 
     @staticmethod
     def save_processed(
