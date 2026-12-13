@@ -1,11 +1,11 @@
 import logging
 from collections import Counter
 
-from torch.utils.data import DataLoader
-import torch
-
-import matplotlib.pyplot as plt
 import matplotlib.patches as patches
+import matplotlib.pyplot as plt
+import pandas as pd
+import torch
+from torch.utils.data import DataLoader
 
 # Init logger
 LOGGER = logging.getLogger(__name__)
@@ -21,7 +21,6 @@ def plot_neudet_samples_with_boxes(loader: DataLoader, n: int = 8, ncols: int = 
     Returns:
         None
     """
-
     classes = loader.dataset.classes              # Réccupère la liste des classes NEU-DET
 
     images, targets = next(iter(loader))          # tuples de longueur batch_size
@@ -30,18 +29,19 @@ def plot_neudet_samples_with_boxes(loader: DataLoader, n: int = 8, ncols: int = 
     n = min(n, len(images))
     nrows = -(-n // ncols)
 
-    cmap = plt.get_cmap("tab10")                                             # Couleur distincte par classe NEU-DET
+    cmap = plt.get_cmap("tab10")  # Couleur distincte par classe NEU-DET
     fig, axes = plt.subplots(nrows, ncols, figsize=(4 * ncols, 4 * nrows))
     axes = axes.ravel()
 
-    for ax, img, tgt in zip(axes, images[:n], targets[:n]):
-        # conversion (C,H,W) tv_tensor -> (H,W,C) numpy
+    for ax, img, tgt in zip(axes, images[:n], targets[:n],
+                            strict=False):
+        # conversion (C,H,W) tv_tensor -> (H,W,C) NumPy
         img_np = img.as_subclass(torch.Tensor).permute(1, 2, 0).numpy()
         ax.imshow(img_np.clip(0, 1))
 
         boxes = tgt["boxes"].as_subclass(torch.Tensor).tolist()
         labels = tgt["labels"].tolist()
-        for (x1, y1, x2, y2), lbl in zip(boxes, labels):
+        for (x1, y1, x2, y2), lbl in zip(boxes, labels, strict=True):
             color = cmap((lbl - 1) % 10)
             ax.add_patch(patches.Rectangle(
                 (x1, y1), x2 - x1, y2 - y1,
@@ -49,7 +49,7 @@ def plot_neudet_samples_with_boxes(loader: DataLoader, n: int = 8, ncols: int = 
             ax.text(x1, y1 - 2, classes[lbl - 1], color="white", fontsize=8,
                     bbox=dict(facecolor=color, pad=1, edgecolor="none"))
 
-        names = sorted({classes[l - 1] for l in labels})
+        names = sorted({classes[label - 1] for label in labels})
         ax.set_title(f"{', '.join(names)} ({len(labels)} boîte(s))", fontsize=9)
         ax.axis("off")
 
@@ -118,3 +118,26 @@ def report_class_balance(
 
     rare = [c for c in classes if total[c] / grand_total < rare_factor * uniform]
     return {"total": total, "rare": rare, "imbalance_ratio": ratio}
+
+
+def plot_skab(skab_dataframe: pd.DataFrame, columns_to_display: list[str]):
+    r"""Créer le graphique qui affiche les différentes données de SKAB (série temporelle)
+
+    Args:
+        skab_dataframe (pd.DataFrame) : le dataframe SKABa visualisé
+        columns_to_display (list[str]) : la liste des colonnes à afficher. Seuls les colonnes du
+                                        \ dataset sont acceptées
+    """
+    _fig, _ax = plt.subplots(1, 1, figsize=(9, 6.2))
+    for col in columns_to_display:
+        if col in skab_dataframe.columns:
+            _ax.plot(skab_dataframe["datetime"], skab_dataframe[col], label=col)
+        else:
+            LOGGER.error(f"La colonne {col} n'existe pas sur le dataframe SKAB")
+
+    title = ", ".join(columns_to_display)
+
+    _ax.set_title("Affichage de "+title, fontsize=9)
+    _ax.legend(fontsize=7)
+
+    plt.show()

@@ -7,9 +7,30 @@ import construction_usine.data_loader.analysis as analysis
 from construction_usine.tools.config import ROOT, ConfigController
 from construction_usine.data_loader.download import download
 from construction_usine.data_loader.neu_dataloader import NEUDETController
+from construction_usine.data_loader.skab_dataloader import load_skab_data
 
 # Init logger
 LOGGER = logging.getLogger(__name__)
+
+def load_skab_dataset():
+    """
+
+    :return:
+    """
+    cfg = ConfigController.get_config().cfg
+
+    kaggle_handles = cfg["kaggle_handles"]
+
+    full_csv_path = ROOT / cfg["local_paths"]["raw_dir"] / "SKAB" / "anomaly-free/anomaly-free.csv"
+    download(
+        kaggle_handles["skab_dataset"],
+        ROOT / cfg["local_paths"]["raw_dir"],
+        cfg["App"]["datasets"]["force_redownload"],
+    )
+
+    train_skab_df = load_skab_data(full_csv_path)
+
+    return train_skab_df, train_skab_df.columns.tolist()
 
 def load_neu_dataset() -> tuple[dict[str, DataLoader], list[str]]:
     """Charge et retourne les dataloaders pour le jeu de données NEU.
@@ -21,20 +42,15 @@ def load_neu_dataset() -> tuple[dict[str, DataLoader], list[str]]:
 
     kaggle_handles = cfg["kaggle_handles"]
 
-    raw_path_neu = (
-        ROOT
-        / cfg["local_paths"]["raw_dir"]
-        / kaggle_handles["neu_det_dataset"].split("/")[1]
-    )
-
     download(
         kaggle_handles["neu_det_dataset"],
-        raw_path_neu,
+        ROOT / cfg["local_paths"]["raw_dir"],
         cfg["App"]["datasets"]["force_redownload"],
     )
 
     neudet_controller = NEUDETController()
-    loaders = neudet_controller.load_neu_dataloader()
+    loaders = neudet_controller.get_neu_dataloader()
+
     classes = neudet_controller.get_classes()
 
     return loaders, classes
@@ -45,31 +61,21 @@ def data_processing_pipeline():
 
     kaggle_handles = cfg["kaggle_handles"]
 
-    raw_path_neu = (
-        ROOT
-        / cfg["local_paths"]["raw_dir"]
-        / kaggle_handles["neu_det_dataset"].split("/")[1]
-    )
-
-    raw_path_skab = (
-        ROOT
-        / cfg["local_paths"]["raw_dir"]
-        / kaggle_handles["skab_dataset"].split("/")[1]
-    )
+    raw_path = ROOT / cfg["local_paths"]["raw_dir"]
 
     download(
         kaggle_handles["neu_det_dataset"],
-        raw_path_neu,
+        raw_path,
         cfg["App"]["datasets"]["force_redownload"],
     )
     download(
         kaggle_handles["skab_dataset"],
-        raw_path_skab,
+        raw_path,
         cfg["App"]["datasets"]["force_redownload"],
     )
 
     neudet_controller = NEUDETController()
-    loaders = neudet_controller.load_neu_dataloader()
+    loaders = neudet_controller.get_neu_dataloader()
 
     LOGGER.info("Extraire les enregistrements")
     splits = analysis.splits_from_loaders(loaders)

@@ -149,7 +149,6 @@ class NEUDETController:
         self.config_handler = {
             "dataset_dir": ROOT
             / cfg["local_paths"]["raw_dir"]
-            / cfg["kaggle_handles"]["neu_det_dataset"].split("/")[1]
             / "NEU-DET",
             "interim_dir": ROOT / cfg["local_paths"]["interim_dir"] / "NEU-DET",
             "processed_dir": ROOT / cfg["local_paths"]["processed_dir"] / "NEU-DET",
@@ -158,14 +157,14 @@ class NEUDETController:
         }
 
     def get_classes(self):
-        """Retourne toutes les classes de défauts extraites du dataset
+        """Retourne toutes les classes de défauts extraites du dataset.
 
         Returns:
             list[str]: Liste contenant les classes de défauts
         """
         classes_path = ROOT / self.config_handler["processed_dir"] / "classes.json"
 
-        with open(classes_path, "r") as file:
+        with open(classes_path) as file:
             data = json.load(file)
 
         return data
@@ -204,12 +203,12 @@ class NEUDETController:
         image_id = Path(filename).stem
 
         # Crée le chemin complet vers l'image (supposition que l'image existe)
-        file_path = self.config_handler["dataset_dir"] / "IMAGES" / filename
+        file_path = self.config_handler["dataset_dir"] / "IMAGES" / (filename.split(".")[0]+".jpg")
 
         # Vérification réel de la précense de l'image dans les dossiers
         if not file_path.exists():
             raise FileNotFoundError(
-                f"Image introuvable pour l'annotation {xml_path.name}"
+                f"Image introuvable pour l'annotation {xml_path.name}, chemin donnée : {image_id}"
             )
 
         size = root.find("size")
@@ -291,9 +290,10 @@ class NEUDETController:
         Raises:
             ValueError: Si la somme des proportions n'est pas égale à 1.
         """
-        ratios = self.config_handler[
+        ratios = list(self.config_handler[
             "ratios"
-        ]  # Sert de simplificateur de style de code
+        ].values())  # Sert de simplificateur de style de code
+
         total_ratios = sum(ratios)
 
         if abs(total_ratios - 1.0) > 1e-6:
@@ -394,52 +394,6 @@ class NEUDETController:
             )
         return loaders
 
-    def make_pytorch_dataloader(self) -> dict[str, DataLoader]:
-        """Applique la pipeline complète de configuration et création des dataloaders.
-
-        Ceux-ci sont sauvegardés sous processed.
-
-        Returns:
-            dict[str, dataloader]: le dictionnaire des 3 dataloaders
-            créer sur Neu-DET (train, val, test) sous la forme:
-            {'train': DataLoader, 'val': DataLoader, 'test': DataLoader}
-
-        """
-        loaders = self.get_dataloaders(batch_size=8, num_workers=0)
-
-        log_str = ("Neu-det séparation du dataset selon les ratios suivants : ",
-                   self.config_handler['ratios'])
-        for split_name, loader in loaders.items():
-            log_str += f"\n\t{split_name:>5} : {len(loader.dataset)} images, {len(loader)} lots"
-
-        LOGGER.info(log_str)
-        return loaders
-
-    # Chargement à froid des JSON
-    def load_splits_from_json(self) -> tuple[dict[str, list[dict]], list[str]]:
-        """Relit uniquement les JSON de ``/processed`` (aucun rebuild ou séparation).
-
-        Attention : si on change les ratios, il faut relancer make_pytorch_dataloader()
-        AVANT d'appeler cette fonction.
-
-        Raises:
-            FileNotFoundError: Si un des fichiers attendus est absent.
-
-        Returns:
-             Les splits et les classes.
-
-        """
-        expected = [
-            self.config_handler["processed_dir"] / f"{n}.json" for n in SPLITS
-        ] + [self.config_handler["processed_dir"] / "classes.json"]
-        missing = [p.name for p in expected if not p.exists()]
-        if missing:
-            raise FileNotFoundError(
-                f"Fichiers manquants dans {self.config_handler['processed_dir']} : {missing}. "
-                "Lance d'abord make_pytorch_dataloader()."
-            )
-        return self.make_splits()
-
     def make_splits(self) -> tuple[dict[str, list[dict]], list[str]]:
         """Créer les splits et les classes en suivant les ratios définis dans la configuration.
 
@@ -461,16 +415,37 @@ class NEUDETController:
         )
         return splits, classes
 
-    def load_neu_dataloader(
+    def get_neu_dataloader(
         self, batch_size: int = 8, num_workers: int = 0, to_rgb: bool = True
     ) -> dict[str, DataLoader]:
-        """Démarrage à froid : recrée les DataLoaders depuis les JSON déjà générés."""
+        """Renvoie les dataloader pour NEU-DET.
+
+        Applique la pipeline complète de configuration et création des dataloaders.
+        Ceux-ci sont sauvegardés sous processed.
+
+
+        :param batch_size:
+        :param num_workers:
+        :param to_rgb:
+        :return:
+        """
         loaders = self.get_dataloaders(batch_size, num_workers, to_rgb)
+
         LOGGER.info(
             "Démarrage à froid NEU-DET : "
-            + ", ".join(f"{n_image}={len(loader.dataset)} images"
-                        for n_image, loader in loaders.items())
+            + ", ".join(
+                f"{n_image}={len(loader.dataset)} images" for n_image, loader in loaders.items()
+            )
         )
+
+        log_str = (f"Neu-det séparation du dataset selon les ratios suivants : "
+                   f"{self.config_handler['ratios']}")
+
+        for split_name, loader in loaders.items():
+            log_str += f"\n\t{split_name:>5} : {len(loader.dataset)} images, {len(loader)} lots"
+
+        LOGGER.info(log_str)
+
         return loaders
 
 
@@ -493,3 +468,4 @@ class NEUDETController:
         (processed_dir / "classes.json").write_text(
             json.dumps(classes, indent=2), encoding="utf-8"
         )
+

@@ -31,7 +31,8 @@ def download_dataset(handle: str, raw_dir: Path, force: bool = False) -> Path:
 
     """
     raw_dir = Path(raw_dir)
-    marker = ROOT / raw_dir / MARKER
+    personalized_marker = MARKER + "_" + handle.split("/")[1]
+    marker = ROOT / raw_dir / personalized_marker
 
     # le fichier .download_complete permet de vérifier si le dataset a déjà été téléchargé
     if marker.exists() and not force:
