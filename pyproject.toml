@@ -8,6 +8,8 @@ authors = [
 ]
 requires-python = ">=3.11"
 dependencies = [
+    "torch",
+    "torchvision",
     "jupyter>=1.1.1",
     "kagglehub[pandas-datasets]>=1.0.3",
     "marimo>=0.25.2",
@@ -16,9 +18,21 @@ dependencies = [
     "pandas>=3.1.1",
     "pillow>=13.0.0",
     "pytest>=9.2.0",
-    "torch>=2.15.0",
-    "torchvision>=0.29.2",
 ]
+
+
+[tool.uv.sources]
+torch = [
+  { index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+torchvision = [
+  { index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
 
 [project.scripts]
 construction-usine = "construction_usine:main"
