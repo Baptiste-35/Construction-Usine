@@ -2,14 +2,67 @@ import logging
 from collections import Counter
 
 from torch.utils.data import DataLoader
+import torch
+
+import matplotlib.pyplot as plt
+import matplotlib.patches as patches
 
 # Init logger
 LOGGER = logging.getLogger(__name__)
 
+def plot_neudet_samples_with_boxes(loader: DataLoader, n: int = 8, ncols: int = 4) -> None:
+    """Affiche n images du premier lot avec leurs boîtes englobantes.
+
+    Args:
+        loader (DataLoader): Le DataLoader contenant les données à afficher.
+        n (int, optional): Le nombre d'exemples à afficher. Par défaut à 8.
+        ncols (int, optional): Le nombre de colonnes dans la grille d'affichage. Par défaut à 4.
+
+    Returns:
+        None
+    """
+
+    classes = loader.dataset.classes              # Réccupère la liste des classes NEU-DET
+
+    images, targets = next(iter(loader))          # tuples de longueur batch_size
+
+    # Calculs pour la mise en forme du plot
+    n = min(n, len(images))
+    nrows = -(-n // ncols)
+
+    cmap = plt.get_cmap("tab10")                                             # Couleur distincte par classe NEU-DET
+    fig, axes = plt.subplots(nrows, ncols, figsize=(4 * ncols, 4 * nrows))
+    axes = axes.ravel()
+
+    for ax, img, tgt in zip(axes, images[:n], targets[:n]):
+        # conversion (C,H,W) tv_tensor -> (H,W,C) numpy
+        img_np = img.as_subclass(torch.Tensor).permute(1, 2, 0).numpy()
+        ax.imshow(img_np.clip(0, 1))
+
+        boxes = tgt["boxes"].as_subclass(torch.Tensor).tolist()
+        labels = tgt["labels"].tolist()
+        for (x1, y1, x2, y2), lbl in zip(boxes, labels):
+            color = cmap((lbl - 1) % 10)
+            ax.add_patch(patches.Rectangle(
+                (x1, y1), x2 - x1, y2 - y1,
+                fill=False, edgecolor=color, linewidth=2))
+            ax.text(x1, y1 - 2, classes[lbl - 1], color="white", fontsize=8,
+                    bbox=dict(facecolor=color, pad=1, edgecolor="none"))
+
+        names = sorted({classes[l - 1] for l in labels})
+        ax.set_title(f"{', '.join(names)} ({len(labels)} boîte(s))", fontsize=9)
+        ax.axis("off")
+
+    for ax in axes[n:]:                            # masque les cases vides
+        ax.axis("off")
+
+    plt.title("Exemples de données NEU-DET")
+    plt.tight_layout()
+    plt.show()
+
 def splits_from_loaders(loaders: dict[str, DataLoader]) -> dict[str, list[dict]]:
     """Extrait les enregistrements bruts des loaders déjà construits."""
     return {name: loader.dataset.records for name, loader in loaders.items()}
-
 
 def count_classes(splits: dict[str, list[dict]]) -> dict[str, dict]:
     """Compte images et instances (boîtes) par classe, pour chaque split."""
