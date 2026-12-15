@@ -9,9 +9,6 @@ def _():
     import marimo as mo
     import logging
     from construction_usine.tools.config import ConfigController, ROOT
-    import construction_usine.data_loader.analysis as analysis
-    from construction_usine.data_loader.data_controller import load_neu_dataset
-    import construction_usine.tools.environment as environment
 
 
     logging.basicConfig(level=logging.INFO,
@@ -21,7 +18,7 @@ def _():
     LOGGER = logging.getLogger("Marimo")
 
     config = ConfigController.get_config(ROOT / "configs" / "default.yaml").cfg
-    return analysis, environment, load_neu_dataset, mo
+    return (mo,)
 
 
 @app.cell(hide_code=True)
@@ -53,7 +50,9 @@ def _(mo):
 
 
 @app.cell
-def _(environment, mo):
+def _(mo):
+    import construction_usine.tools.environment as environment
+
     DEVICE = environment.get_device()
     info = f"Threads CPU : {environment.get_threads()}" if DEVICE == "cpu" else "Le projet tourne sur GPU"
 
@@ -81,13 +80,16 @@ def _(mo):
 
 
 @app.cell
-def _(analysis, first_button, load_neu_dataset):
+def _(first_button):
+    from construction_usine.data_loader.data_controller import load_neu_dataset
+    import construction_usine.data_loader.analysis as analysis
+
     loaders, classes = None, None
 
     if first_button.value:
         loaders, classes = load_neu_dataset()
         analysis.plot_neudet_samples_with_boxes(loaders["train"])
-    return classes, loaders
+    return analysis, classes, loaders
 
 
 @app.cell(hide_code=True)
@@ -163,7 +165,6 @@ def _(mo):
 @app.cell
 def _(mo):
     from construction_usine.data_loader.data_controller import load_skab_dataset
-    from pathlib import Path
 
     train_skab_df, cols = load_skab_dataset()
 

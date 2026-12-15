@@ -4,39 +4,43 @@ import logging
 from torch.utils.data import DataLoader
 
 import construction_usine.data_loader.analysis as analysis
-from construction_usine.tools.config import ROOT, ConfigController
 from construction_usine.data_loader.download import download
 from construction_usine.data_loader.neu_dataloader import NEUDETController
-from construction_usine.data_loader.skab_dataloader import load_skab_data
+from construction_usine.data_loader.skab_dataloader import SKABController
+from construction_usine.tools.config import ROOT, ConfigController
 
 # Init logger
 LOGGER = logging.getLogger(__name__)
 
 def load_skab_dataset():
-    """
+    """Charge le dataset SKAB sans anomalie sous format Pandas dataframe.
 
-    :return:
+    Returns:
+        Le dataframe contenant l'entrainement pour SKAB, la liste des colonnes en list[str]
     """
     cfg = ConfigController.get_config().cfg
 
     kaggle_handles = cfg["kaggle_handles"]
 
-    full_csv_path = ROOT / cfg["local_paths"]["raw_dir"] / "SKAB" / "anomaly-free/anomaly-free.csv"
+    full_csv_path = (ROOT / cfg["local_paths"]["raw_dir"] / "SKAB" / "anomaly-free"
+                     / "anomaly-free.csv")
     download(
         kaggle_handles["skab_dataset"],
         ROOT / cfg["local_paths"]["raw_dir"],
         cfg["App"]["datasets"]["force_redownload"],
     )
 
-    train_skab_df = load_skab_data(full_csv_path)
+    skab_controller = SKABController()
+    train_skab_df = SKABController.load_skab_data(full_csv_path)
 
     return train_skab_df, train_skab_df.columns.tolist()
 
 def load_neu_dataset() -> tuple[dict[str, DataLoader], list[str]]:
-    """Charge et retourne les dataloaders pour le jeu de données NEU.
+    r"""Charge et retourne-les dataloaders pour le jeu de données NEU.
 
     Returns:
-         Un dictionnaire contenant les dataloaders pour les différents ensembles de données (train, val, test).
+         Un dictionnaire contenant les dataloaders pour les
+        \ différents ensembles de données (train, val, test).
     """
     cfg = ConfigController.get_config().cfg
 

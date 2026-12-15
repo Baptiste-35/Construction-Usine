@@ -15,8 +15,6 @@ def _():
 
     import marimo as mo
     import matplotlib.pyplot as plt
-    import numpy as np
-    import torch
 
     # Le dossier outils/ est à la racine du dépôt, un niveau au-dessus de projet/.
     sys.path.insert(0, str(Path(mo.notebook_dir()).parent / "outils"))
