@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw
 from ultralytics import SAM, YOLO
 
 from construction_usine.data_loader.download import download
-from construction_usine.config import ROOT, ConfigController
+from construction_usine.tools.config import ROOT, ConfigController
 from construction_usine.data_loader.data_controller import data_processing_pipeline
 from construction_usine.detection.metriques import courbe_seuils, evaluer_detections
 
