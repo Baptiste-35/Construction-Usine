@@ -48,7 +48,7 @@ dev = [
 ]
 
 [tool.ruff]
-line-length = 100          # 79 en PEP 8 stricte, 88-100 en entreprise
+line-length = 120          # 79 en PEP 8 stricte, 88- en entreprise
 target-version = "py311"
 
 [tool.ruff.lint]

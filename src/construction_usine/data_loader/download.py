@@ -16,6 +16,7 @@ LOGGER = logging.getLogger()
 # Fichier marqueur
 MARKER = ".download_complete"
 
+
 def download_dataset(handle: str, raw_dir: Path, force: bool = False) -> Path:
     """Télécharge le dataset dans raw_dir et renvoie ce chemin.
 

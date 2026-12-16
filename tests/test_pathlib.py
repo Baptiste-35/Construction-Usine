@@ -13,4 +13,3 @@ for entry in all_entries:
         temp_paths.append(sub_entry)
 
     all_csv_paths[entry.name] = temp_paths
-

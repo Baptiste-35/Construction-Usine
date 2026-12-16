@@ -7,6 +7,7 @@ import construction_usine.data_loader.skab_dataloader as skab_module
 import construction_usine.tools.config as config
 from pathlib import Path
 
+
 @pytest.fixture
 def mock_config():
     """Simule le dictionnaire de configuration passé à SKABController."""
@@ -55,8 +56,8 @@ def setup_skab_env(tmp_path, monkeypatch, mock_config):
 # TESTS UNITAIRES
 # =====================================================================
 
-class TestSKABController:
 
+class TestSKABController:
     def test_init_avec_config(self, setup_skab_env):
         """Vérifie que les chemins et ratios sont correctement initialisés."""
         controller = setup_skab_env["controller"]
@@ -69,6 +70,7 @@ class TestSKABController:
 
     def test_init_sans_config(self, monkeypatch, mock_config, tmp_path):
         """Vérifie le repli sur ConfigController.get_config() quand config=None."""
+
         class FakeConfigInstance:
             cfg = mock_config
 
@@ -142,9 +144,7 @@ class TestSKABController:
             ]
         )
 
-        train, val, test, moyenne, ecart_type = SKABController.make_splits(
-            valeurs, n_train=4, n_val=1, n_test=1
-        )
+        train, val, test, moyenne, ecart_type = SKABController.make_splits(valeurs, n_train=4, n_val=1, n_test=1)
         assert train.shape == (4, 2)
         assert val.shape == (1, 2)
         assert test.shape == (1, 2)

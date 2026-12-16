@@ -10,10 +10,9 @@ def _():
     import logging
     from construction_usine.tools.config import ConfigController, ROOT
 
-
-    logging.basicConfig(level=logging.INFO,
-                            format="%(asctime)s | %(levelname)s | %(filename)s | %(message)s",
-                            datefmt="%H:%M:%S")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s | %(levelname)s | %(filename)s | %(message)s", datefmt="%H:%M:%S"
+    )
 
     LOGGER = logging.getLogger("Marimo")
 
@@ -56,8 +55,12 @@ def _(mo):
     DEVICE = environment.get_device()
     info = f"Threads CPU : {environment.get_threads()}" if DEVICE == "cpu" else "Le projet tourne sur GPU"
 
-    mo.vstack([mo.md("## Vérification de l'installation"),
-                   mo.callout(mo.md(f"- Matériel utilisé : **{DEVICE}**\n- {info}"), kind="info")])
+    mo.vstack(
+        [
+            mo.md("## Vérification de l'installation"),
+            mo.callout(mo.md(f"- Matériel utilisé : **{DEVICE}**\n- {info}"), kind="info"),
+        ]
+    )
     return
 
 
@@ -111,9 +114,7 @@ def _(mo):
 @app.cell
 def _(loaders):
     images, labels = next(iter(loaders["train"]))
-    {
-        "Forme des tenseurs d'images": images[0].shape, 
-        "Clés du dictionnaire des labels": labels[0].keys()}
+    {"Forme des tenseurs d'images": images[0].shape, "Clés du dictionnaire des labels": labels[0].keys()}
     return
 
 
@@ -138,9 +139,9 @@ def _(mo):
 @app.cell
 def _(classes, loaders, second_button):
     from construction_usine.data_loader.analysis import report_class_balance, count_classes, splits_from_loaders
+
     if second_button.value:
-        report_class_balance(count_classes(
-        splits_from_loaders(loaders)), classes)
+        report_class_balance(count_classes(splits_from_loaders(loaders)), classes)
     return
 
 

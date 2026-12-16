@@ -10,6 +10,7 @@ from torch.utils.data import DataLoader
 # Init logger
 LOGGER = logging.getLogger(__name__)
 
+
 def plot_neudet_samples_with_boxes(loader: DataLoader, n: int = 8, ncols: int = 4) -> None:
     """Affiche n images du premier lot avec leurs boîtes englobantes.
 
@@ -21,9 +22,9 @@ def plot_neudet_samples_with_boxes(loader: DataLoader, n: int = 8, ncols: int = 
     Returns:
         None
     """
-    classes = loader.dataset.classes              # Réccupère la liste des classes NEU-DET
+    classes = loader.dataset.classes  # Réccupère la liste des classes NEU-DET
 
-    images, targets = next(iter(loader))          # tuples de longueur batch_size
+    images, targets = next(iter(loader))  # tuples de longueur batch_size
 
     # Calculs pour la mise en forme du plot
     n = min(n, len(images))
@@ -33,8 +34,7 @@ def plot_neudet_samples_with_boxes(loader: DataLoader, n: int = 8, ncols: int = 
     fig, axes = plt.subplots(nrows, ncols, figsize=(4 * ncols, 4 * nrows))
     axes = axes.ravel()
 
-    for ax, img, tgt in zip(axes, images[:n], targets[:n],
-                            strict=False):
+    for ax, img, tgt in zip(axes, images[:n], targets[:n], strict=False):
         # conversion (C,H,W) tv_tensor -> (H,W,C) NumPy
         img_np = img.as_subclass(torch.Tensor).permute(1, 2, 0).numpy()
         ax.imshow(img_np.clip(0, 1))
@@ -43,26 +43,32 @@ def plot_neudet_samples_with_boxes(loader: DataLoader, n: int = 8, ncols: int = 
         labels = tgt["labels"].tolist()
         for (x1, y1, x2, y2), lbl in zip(boxes, labels, strict=True):
             color = cmap((lbl - 1) % 10)
-            ax.add_patch(patches.Rectangle(
-                (x1, y1), x2 - x1, y2 - y1,
-                fill=False, edgecolor=color, linewidth=2))
-            ax.text(x1, y1 - 2, classes[lbl - 1], color="white", fontsize=8,
-                    bbox=dict(facecolor=color, pad=1, edgecolor="none"))
+            ax.add_patch(patches.Rectangle((x1, y1), x2 - x1, y2 - y1, fill=False, edgecolor=color, linewidth=2))
+            ax.text(
+                x1,
+                y1 - 2,
+                classes[lbl - 1],
+                color="white",
+                fontsize=8,
+                bbox=dict(facecolor=color, pad=1, edgecolor="none"),
+            )
 
         names = sorted({classes[label - 1] for label in labels})
         ax.set_title(f"{', '.join(names)} ({len(labels)} boîte(s))", fontsize=9)
         ax.axis("off")
 
-    for ax in axes[n:]:                            # masque les cases vides
+    for ax in axes[n:]:  # masque les cases vides
         ax.axis("off")
 
     plt.title("Exemples de données NEU-DET")
     plt.tight_layout()
     plt.show()
 
+
 def splits_from_loaders(loaders: dict[str, DataLoader]) -> dict[str, list[dict]]:
     """Extrait les enregistrements bruts des loaders déjà construits."""
     return {name: loader.dataset.records for name, loader in loaders.items()}
+
 
 def count_classes(splits: dict[str, list[dict]]) -> dict[str, dict]:
     """Compte images et instances (boîtes) par classe, pour chaque split."""
@@ -73,6 +79,7 @@ def count_classes(splits: dict[str, list[dict]]) -> dict[str, dict]:
         }
         for name, records in splits.items()
     }
+
 
 def report_class_balance(
     stats: dict[str, dict],
@@ -137,7 +144,7 @@ def plot_skab(skab_dataframe: pd.DataFrame, columns_to_display: list[str]):
 
     title = ", ".join(columns_to_display)
 
-    _ax.set_title("Affichage de "+title, fontsize=9)
+    _ax.set_title("Affichage de " + title, fontsize=9)
     _ax.legend(fontsize=7)
 
     plt.show()

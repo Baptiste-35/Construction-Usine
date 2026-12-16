@@ -13,7 +13,7 @@ class SKABController:
     leurs fusions et conversions en tableau numpy.
     """
 
-    def __init__(self, config : ConfigController | None = None):
+    def __init__(self, config: ConfigController | None = None):
         r"""Initialise le contrôleur SKAB.
 
         Args:
@@ -26,12 +26,11 @@ class SKABController:
             cfg = ConfigController.get_config().cfg
 
         self.config_handler = {
-            "dataset_dir": ROOT
-                           / cfg["local_paths"]["raw_dir"]
-                           / "SKAB",
+            "dataset_dir": ROOT / cfg["local_paths"]["raw_dir"] / "SKAB",
             "interim_dir": ROOT / cfg["local_paths"]["interim_dir"] / "SKAB",
             "processed_dir": ROOT / cfg["local_paths"]["processed_dir"] / "SKAB",
-            "ratios": cfg["App"]["datasets"]["neu_ratios"]}
+            "ratios": cfg["App"]["datasets"]["skab_ratios"],
+        }
 
     def list_all_entries(self, folder_to_check: Path | None = None) -> dict[str, list[Path]]:
         r"""Liste toutes les feuilles d'une arborescence de dossiers.
@@ -62,8 +61,7 @@ class SKABController:
 
         """
         all_entries = []
-        folder_to_check = self.config_handler["dataset_dir"] \
-            if folder_to_check is not None else folder_to_check
+        folder_to_check = self.config_handler["dataset_dir"] if folder_to_check is not None else folder_to_check
 
         for entry in Path(folder_to_check).iterdir():
             all_entries.append(entry)
@@ -97,9 +95,7 @@ class SKABController:
             assert path.suffix == ".csv", f"Le chemin {path} n'est pas un fichier CSV."
             assert path.exists(), f"Le chemin {path} n'existe pas."
 
-        return pd.concat(
-            [pd.read_csv(path, sep=";",
-                         parse_dates=["datetime"]) for path in csv_paths])
+        return pd.concat([pd.read_csv(path, sep=";", parse_dates=["datetime"]) for path in csv_paths])
 
     @staticmethod
     def load_skab_data(csv_path: Path) -> pd.DataFrame:
@@ -114,8 +110,8 @@ class SKABController:
     def make_splits(valeurs, n_train, n_val, n_test):
         """Découpage chronologique puis normalisation avec les statistiques de l'entraînement."""
         train = valeurs[:n_train][:]
-        val = valeurs[n_train:n_train+n_val][:]
-        test = valeurs[n_train+n_val:n_train+n_val+n_test][:]
+        val = valeurs[n_train : n_train + n_val][:]
+        test = valeurs[n_train + n_val : n_train + n_val + n_test][:]
 
         moyenne = np.mean(train, keepdims=True, axis=0)
         ecart_type = np.std(train, keepdims=True, axis=0)

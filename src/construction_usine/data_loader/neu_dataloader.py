@@ -116,14 +116,10 @@ class NEUDETDataset(Dataset):
         image = image.convert("RGB" if self.to_rgb else "L")
 
         boxes = torch.tensor(record["boxes"], dtype=torch.float32).reshape(-1, 4)
-        labels = torch.tensor(
-            [self.class_to_idx[name] for name in record["labels"]], dtype=torch.int64
-        )
+        labels = torch.tensor([self.class_to_idx[name] for name in record["labels"]], dtype=torch.int64)
 
         target = {
-            "boxes": tv_tensors.BoundingBoxes(
-                boxes, format="XYXY", canvas_size=(record["height"], record["width"])
-            ),
+            "boxes": tv_tensors.BoundingBoxes(boxes, format="XYXY", canvas_size=(record["height"], record["width"])),
             "labels": labels,
             "image_id": index,
             "area": (boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1]),
@@ -147,9 +143,7 @@ class NEUDETController:
         """Initialise le contrôleur pour le jeu de données Neu-DET."""
         cfg = ConfigController.get_config().cfg
         self.config_handler = {
-            "dataset_dir": ROOT
-            / cfg["local_paths"]["raw_dir"]
-            / "NEU-DET",
+            "dataset_dir": ROOT / cfg["local_paths"]["raw_dir"] / "NEU-DET",
             "interim_dir": ROOT / cfg["local_paths"]["interim_dir"] / "NEU-DET",
             "processed_dir": ROOT / cfg["local_paths"]["processed_dir"] / "NEU-DET",
             "seed": cfg["App"]["datasets"]["seed"],
@@ -168,7 +162,6 @@ class NEUDETController:
             data = json.load(file)
 
         return data
-
 
     @staticmethod
     def collate_fn(batch: list[tuple]) -> tuple:
@@ -203,13 +196,11 @@ class NEUDETController:
         image_id = Path(filename).stem
 
         # Crée le chemin complet vers l'image (supposition que l'image existe)
-        file_path = self.config_handler["dataset_dir"] / "IMAGES" / (filename.split(".")[0]+".jpg")
+        file_path = self.config_handler["dataset_dir"] / "IMAGES" / (filename.split(".")[0] + ".jpg")
 
         # Vérification réel de la précense de l'image dans les dossiers
         if not file_path.exists():
-            raise FileNotFoundError(
-                f"Image introuvable pour l'annotation {xml_path.name}, chemin donnée : {image_id}"
-            )
+            raise FileNotFoundError(f"Image introuvable pour l'annotation {xml_path.name}, chemin donnée : {image_id}")
 
         size = root.find("size")
         if size is None:
@@ -290,16 +281,12 @@ class NEUDETController:
         Raises:
             ValueError: Si la somme des proportions n'est pas égale à 1.
         """
-        ratios = list(self.config_handler[
-            "ratios"
-        ].values())  # Sert de simplificateur de style de code
+        ratios = list(self.config_handler["ratios"].values())  # Sert de simplificateur de style de code
 
         total_ratios = sum(ratios)
 
         if abs(total_ratios - 1.0) > 1e-6:
-            raise ValueError(
-                f"La somme des ratios doit valoir 1 (reçu : {total_ratios})"
-            )
+            raise ValueError(f"La somme des ratios doit valoir 1 (reçu : {total_ratios})")
 
         by_class: dict[str, list[dict]] = defaultdict(list)
         for record in records:
@@ -337,9 +324,9 @@ class NEUDETController:
         Returns:
             Un tuple ``(splits, classes)``.
         """
-        expected = [
-            self.config_handler["processed_dir"] / f"{name}.json" for name in SPLITS
-        ] + [self.config_handler["processed_dir"] / "classes.json"]
+        expected = [self.config_handler["processed_dir"] / f"{name}.json" for name in SPLITS] + [
+            self.config_handler["processed_dir"] / "classes.json"
+        ]
         if not force and all(p.exists() for p in expected):
             return self.make_splits()
 
@@ -401,18 +388,10 @@ class NEUDETController:
              Les splits et les classes.
         """
         splits = {
-            n: json.loads(
-                (self.config_handler["processed_dir"] / f"{n}.json").read_text(
-                    encoding="utf-8"
-                )
-            )
+            n: json.loads((self.config_handler["processed_dir"] / f"{n}.json").read_text(encoding="utf-8"))
             for n in SPLITS
         }
-        classes = json.loads(
-            (self.config_handler["processed_dir"] / "classes.json").read_text(
-                encoding="utf-8"
-            )
-        )
+        classes = json.loads((self.config_handler["processed_dir"] / "classes.json").read_text(encoding="utf-8"))
         return splits, classes
 
     def get_neu_dataloader(
@@ -433,13 +412,10 @@ class NEUDETController:
 
         LOGGER.info(
             "Démarrage à froid NEU-DET : "
-            + ", ".join(
-                f"{n_image}={len(loader.dataset)} images" for n_image, loader in loaders.items()
-            )
+            + ", ".join(f"{n_image}={len(loader.dataset)} images" for n_image, loader in loaders.items())
         )
 
-        log_str = (f"Neu-det séparation du dataset selon les ratios suivants : "
-                   f"{self.config_handler['ratios']}")
+        log_str = f"Neu-det séparation du dataset selon les ratios suivants : {self.config_handler['ratios']}"
 
         for split_name, loader in loaders.items():
             log_str += f"\n\t{split_name:>5} : {len(loader.dataset)} images, {len(loader)} lots"
@@ -448,11 +424,8 @@ class NEUDETController:
 
         return loaders
 
-
     @staticmethod
-    def save_processed(
-        splits: dict[str, list[dict]], classes: list[str], processed_dir: Path
-    ) -> None:
+    def save_processed(splits: dict[str, list[dict]], classes: list[str], processed_dir: Path) -> None:
         """Sauvegarde les découpages et le mapping des classes dans ``/processed``.
 
         Args:
@@ -462,10 +435,5 @@ class NEUDETController:
         """
         processed_dir.mkdir(parents=True, exist_ok=True)
         for name, records in splits.items():
-            (processed_dir / f"{name}.json").write_text(
-                json.dumps(records, indent=2), encoding="utf-8"
-            )
-        (processed_dir / "classes.json").write_text(
-            json.dumps(classes, indent=2), encoding="utf-8"
-        )
-
+            (processed_dir / f"{name}.json").write_text(json.dumps(records, indent=2), encoding="utf-8")
+        (processed_dir / "classes.json").write_text(json.dumps(classes, indent=2), encoding="utf-8")

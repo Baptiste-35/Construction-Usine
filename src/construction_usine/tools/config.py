@@ -3,6 +3,7 @@
 import logging
 from copy import deepcopy  # permet de fusionné des yaml
 from pathlib import Path
+
 # mot-clé Any : peut prendre n'importe quel type (python)
 from typing import Any
 
@@ -16,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[3]  # Racine du projet
 CONFIGURATION = None
 
 Config = dict[str, Any]  # Typage simple du fichier yaml
+
 
 class ConfigController:
     """Classe Config Controller.
@@ -76,9 +78,7 @@ class ConfigController:
             with path.open(encoding="utf-8") as f:
                 content = yaml.safe_load(f) or {}
             if not isinstance(content, dict):
-                raise ValueError(
-                    f"{path} doit contenir un mapping YAML au premier niveau."
-                )
+                raise ValueError(f"{path} doit contenir un mapping YAML au premier niveau.")
             cfg = self._deep_merge(cfg, content)
 
         return cfg

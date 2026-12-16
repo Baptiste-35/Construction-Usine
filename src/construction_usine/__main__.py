@@ -11,9 +11,11 @@ if __name__ == "__main__":
     parser.add_argument("--config", default="configs/default.yaml")
     args = parser.parse_args()
 
-    logging.basicConfig(level=logging.INFO,
-                        format="%(asctime)s | %(levelname)s | %(filename)s | %(message)s",
-                        datefmt="%H:%M:%S")
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)s | %(filename)s | %(message)s",
+        datefmt="%H:%M:%S",
+    )
 
     config = ConfigController.get_config(ROOT / args.config)
     load_skab_dataset()

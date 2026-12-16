@@ -12,6 +12,7 @@ from construction_usine.tools.config import ROOT, ConfigController
 # Init logger
 LOGGER = logging.getLogger(__name__)
 
+
 def load_skab_dataset():
     """Charge le dataset SKAB sans anomalie sous format Pandas dataframe.
 
@@ -22,8 +23,7 @@ def load_skab_dataset():
 
     kaggle_handles = cfg["kaggle_handles"]
 
-    full_csv_path = (ROOT / cfg["local_paths"]["raw_dir"] / "SKAB" / "anomaly-free"
-                     / "anomaly-free.csv")
+    full_csv_path = ROOT / cfg["local_paths"]["raw_dir"] / "SKAB" / "anomaly-free" / "anomaly-free.csv"
     download(
         kaggle_handles["skab_dataset"],
         ROOT / cfg["local_paths"]["raw_dir"],
@@ -34,6 +34,7 @@ def load_skab_dataset():
     train_skab_df = SKABController.load_skab_data(full_csv_path)
 
     return train_skab_df, train_skab_df.columns.tolist()
+
 
 def load_neu_dataset() -> tuple[dict[str, DataLoader], list[str]]:
     r"""Charge et retourne-les dataloaders pour le jeu de données NEU.
@@ -58,6 +59,7 @@ def load_neu_dataset() -> tuple[dict[str, DataLoader], list[str]]:
     classes = neudet_controller.get_classes()
 
     return loaders, classes
+
 
 def data_processing_pipeline():
     """Applique la pipeline complète de chargement, traitement et séparation des données."""
@@ -92,9 +94,7 @@ def data_processing_pipeline():
     LOGGER.info(f"Classes: {counted_classes['train']}")
 
     classes = []
-    with open(
-        ROOT / cfg["local_paths"]["processed_dir"] / "NEU-DET" / "classes.json"
-    ) as f:
+    with open(ROOT / cfg["local_paths"]["processed_dir"] / "NEU-DET" / "classes.json") as f:
         classes = json.load(f)
 
     LOGGER.info(f"Déséquilibre des classes: {classes}")

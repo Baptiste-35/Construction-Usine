@@ -15,6 +15,7 @@ def get_device() -> torch.device:
         return torch.device("xpu")
     return torch.device("cpu")
 
+
 def get_threads() -> int:
     """Renvoie le nombre de threads disponibles.
 
@@ -22,4 +23,3 @@ def get_threads() -> int:
         int: Le nombre de threads disponibles.
     """
     return torch.get_num_threads()
-
