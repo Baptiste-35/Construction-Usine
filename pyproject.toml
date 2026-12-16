@@ -8,6 +8,8 @@ authors = [
 ]
 requires-python = ">=3.11"
 dependencies = [
+    "torch",
+    "torchvision",
     "jupyter>=1.1.1",
     "kagglehub[pandas-datasets]>=1.0.3",
     "marimo>=0.25.2",
@@ -16,9 +18,22 @@ dependencies = [
     "pandas>=3.1.1",
     "pillow>=13.0.0",
     "pytest>=9.2.0",
-    "torch>=2.15.0",
-    "torchvision>=0.29.2",
+    "pandas-stubs~=3.1.1",
 ]
+
+
+[tool.uv.sources]
+torch = [
+  { index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+torchvision = [
+  { index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
 
 [project.scripts]
 construction-usine = "construction_usine:main"
@@ -26,3 +41,30 @@ construction-usine = "construction_usine:main"
 [build-system]
 requires = ["uv_build>=0.12.20,<0.13.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.7",
+]
+
+[tool.ruff]
+line-length = 120          # 79 en PEP 8 stricte, 88- en entreprise
+target-version = "py311"
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle (erreurs PEP 8)
+    "W",   # pycodestyle (avertissements PEP 8)
+    "F",   # Pyflakes (variables/imports inutilisés, wildcard *)
+    "I",   # isort (tri alphabétique et groupement des imports)
+    "B",   # flake8-bugbear (pièges classiques Python)
+    "UP",  # pyupgrade (modernisation syntaxe Python 3.10+)
+    "N",   # pep8-naming (CamelCase pour classes, snake_case pour fonctions)
+    "D",   # pydocstyle (conventions des docstrings)
+]
+ignore = [
+    "D100", # Ignorer docstring manquante en haut de module si non souhaité
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"      # Vérifie le format Args: / Returns: / Raises:

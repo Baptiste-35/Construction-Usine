@@ -1,6 +1,6 @@
 kaggle_handles:
   neu_det_dataset: "zy12345/neudet"
-  skab_dataset: "caesarlupum/benckmark-anomaly-timeseries-skab"
+  skab_dataset: "yuriykatser/skoltech-anomaly-benchmark-skab"
 
 local_paths:
   raw_dir: "data/raw"
