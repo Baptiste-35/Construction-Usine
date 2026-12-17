@@ -212,26 +212,37 @@ def _(mo):
 
 
 @app.cell
-def _():
+def _(mo):
     import json
     import matplotlib.pyplot as plt
     from construction_usine.detection.yolo_sam_pipeline import (
         charger_modele_neu,
         dossier_run,
-        tester_yolo_plus_sam,
+        evaluer_yolo_plus_sam,
+        preparer_dataset_yolo,
+        visualiser_predictions_image,
     )
 
     _run_dir = dossier_run("neu_yolov8n")
     _json_path = _run_dir / "bilan_yolo_sam.json"
     bilan_yolo_neu = json.loads(_json_path.read_text(encoding="utf-8")) if _json_path.exists() else None
-    return bilan_yolo_neu, charger_modele_neu, plt, tester_yolo_plus_sam
+    return (
+        bilan_yolo_neu,
+        charger_modele_neu,
+        evaluer_yolo_plus_sam,
+        plt,
+        preparer_dataset_yolo,
+        visualiser_predictions_image,
+    )
 
 
 @app.cell(hide_code=True)
 def _(bilan_yolo_neu, mo, plt):
     if bilan_yolo_neu is None:
         _contenu_yolo = mo.callout(
-            mo.md("Fichier `bilan_yolo_sam.json` introuvable. Lancer d'abord `uv run python src/construction_usine/detection/yolo_sam_pipeline.py`."),
+            mo.md(
+                "Fichier `bilan_yolo_sam.json` introuvable. Lancer d'abord `uv run python -m construction_usine`."
+            ),
             kind="warn",
         )
     else:
@@ -239,13 +250,14 @@ def _(bilan_yolo_neu, mo, plt):
         _ap_test = bilan_yolo_neu["ap_test"]
         _seuils_info = bilan_yolo_neu["seuils"]
         _c = _seuils_info["courbe_val"]
+        _ap_val_cls = {d["classe"]: d["ap50"] for d in _ap_val["par_classe"]}
 
         # 1. Tableau des AP par classe (Validation vs Test)
         _lignes_ap = [
             "| Classe de défaut | AP@0.5 (Val) | AP@0.5 (Test) | AP@0.5:0.95 (Test) | Écart localisation (Test) |",
             "|---|---|---|---|---|",
         ]
-        for _rv, _rt in zip(_ap_val["par_classe"], _ap_test["par_classe"]):
+        for _rv, _rt in zip(_ap_val["par_classe"], _ap_test["par_classe"], strict=True):
             _lignes_ap.append(
                 f"| `{_rt['classe']}` | {_rv['ap50']:.3f} | **{_rt['ap50']:.3f}** | "
                 f"{_rt['ap50_95']:.3f} | {_rt['ecart_localisation']:.3f} |"
@@ -289,9 +301,9 @@ def _(bilan_yolo_neu, mo, plt):
             mo.md("#### Performances par classe (Validation vs Test)"),
             mo.md("\n".join(_lignes_ap)),
             mo.md(
-                f"- Le modèle généralise bien entre la validation (`mAP@0.5 = {_ap_val['map50']:.3f}`) et le test (`mAP@0.5 = {_ap_test['map50']:.3f}`).\n"
-                "- Les défauts bien marqués comme `patches` et `scratches` atteignent un AP@0.5 autour de 0.90.\n"
-                "- La classe `crazing` reste plus difficile (AP@0.5 autour de 0.36) car les craquelures sont fines et diffuses, ce qui rend le recouvrement des boîtes (IoU) plus sensible."
+                f"- Pas de surapprentissage visible entre la validation (`mAP@0.5 = {_ap_val['map50']:.3f}`) et le test (`mAP@0.5 = {_ap_test['map50']:.3f}`).\n"
+                f"- Les défauts bien marqués obtiennent les meilleurs scores sur la validation : `patches` (`{_ap_val_cls['patches']:.3f}`) et `scratches` (`{_ap_val_cls['scratches']:.3f}`), suivis de `pitted_surface` (`{_ap_val_cls['pitted_surface']:.3f}`) et `inclusion` (`{_ap_val_cls['inclusion']:.3f}`).\n"
+                f"- Les textures diffuses restent plus difficiles, en particulier `crazing` (`{_ap_val_cls['crazing']:.3f}`) et `rolled-in_scale` (`{_ap_val_cls['rolled-in_scale']:.3f}`), car leurs contours sont moins nets, ce qui rend le recouvrement des boîtes (IoU) plus sensible."
             ),
             mo.md("#### Choix du seuil de confiance sur la validation et mesure sur le test"),
             _fig_seuils,
@@ -323,12 +335,12 @@ def _(
     charger_modele_neu,
     mo,
     plt,
-    tester_yolo_plus_sam,
+    evaluer_yolo_plus_sam,
 ):
     if bouton_yolo_sam.value and bilan_yolo_neu is not None:
         _seuil_sam = bilan_yolo_neu["seuils"].get("seuil_cout_min", 0.30)
         _modele_neu = charger_modele_neu("neu_yolov8n")
-        _bilan_sam = tester_yolo_plus_sam(_modele_neu, conf=_seuil_sam, imgsz=320)
+        _bilan_sam = evaluer_yolo_plus_sam(_modele_neu, conf=_seuil_sam, imgsz=320)
         _visuels = _bilan_sam["visuels"]
 
         _fig_sam, _axes = plt.subplots(len(_visuels), 2, figsize=(7.0, 2.5 * len(_visuels)))
@@ -363,6 +375,38 @@ def _(
     _sortie_sam
     return
 
+@app.cell
+def _(
+    bilan_yolo_neu,
+    charger_modele_neu,
+    mo,
+    plt,
+    preparer_dataset_yolo,
+    visualiser_predictions_image,
+):
+    if bilan_yolo_neu is not None:
+        _, _splits, _ = preparer_dataset_yolo()
+        _chemin_image = _splits["test"][0]  # remplace par n'importe quel chemin d'image
+        _seuil = bilan_yolo_neu["seuils"].get("seuil_cout_min", 0.30)
+        _img_annotee = visualiser_predictions_image(
+            _chemin_image,
+            modele_yolo=charger_modele_neu("neu_yolov8n"),
+            conf=_seuil,
+            imgsz=320,
+        )
+        _fig_test, _ax = plt.subplots(figsize=(4.5, 4.5))
+        _ax.imshow(_img_annotee)
+        _ax.set_title(_chemin_image.name, fontsize=9)
+        _ax.axis("off")
+        _fig_test.tight_layout()
+        _visuel_test = mo.vstack([
+            mo.md("#### Exemple de détection sur une image de test"),
+            _fig_test,
+        ])
+    else:
+        _visuel_test = mo.md("Lancez d'abord le pipeline (`uv run python -m construction_usine`) pour voir un exemple.")
+    _visuel_test
+    return
 
 @app.cell(hide_code=True)
 def _(mo):
@@ -372,16 +416,16 @@ def _(mo):
     | Critère | Baseline (Histogramme/LBP + SVM) | YOLOv8n (retenu) | YOLOv8n + MobileSAM |
     |---|---|---|---|
     | Sortie du modèle | Classe globale de l'image | Boîtes et classes des défauts | Boîtes, classes et masques de segmentation |
-    | Score sur le test | À compléter avec la baseline | mAP@0.5 = 0,706 (mAP@0.5:0.95 = 0,399) | Même détection que YOLOv8n |
-    | Temps d'inférence | À compléter | ~6,4 ms / image sur CPU (~155 FPS) | 150 à 400 ms / image sur CPU |
+    | Score sur le test | À compléter avec la baseline | mAP@0.5 = 0,716 (mAP@0.5:0.95 = 0,391) | Même détection que YOLOv8n |
+    | Temps d'inférence | À compléter | 0,6 ms d'inférence (1,1 ms total) sur GPU / ~6,4 ms (~155 FPS) sur CPU | 150 à 400 ms / image sur CPU |
     | Poids des fichiers | Quelques Ko | 6,5 Mo (`best.pt`) | + 39 Mo (`mobile_sam.pt`) |
     | Usage retenu | Non retenu (pas de localisation) | Retenu pour la détection temps réel | Utile uniquement pour l'analyse hors-ligne |
 
     #### Fiche de décision
 
     - Modèle choisi : on retient **YOLOv8n seul** avec le seuil optimisé sur le coût (`5 * FN + 1 * FP`), ce qui permet de limiter les défauts non détectés.
-    - Pourquoi ce choix : contrairement à une classification globale, YOLO localise chaque défaut sur l'image. Il obtient plus de 0,90 d'AP@0.5 sur les défauts nets (`patches`, `scratches`) tout en restant très léger (6,5 Mo) et rapide même sans GPU (~155 FPS sur CPU). MobileSAM ajoute trop de latence et fonctionne mal sur les textures floues.
-    - Limites et améliorations possibles : la classe `crazing` reste moins bien détectée (AP@0.5 autour de 0,36) à cause de ses contours peu marqués. Ajouter plus d'exemples ou utiliser des techniques adaptées aux classes difficiles (section 4) pourrait améliorer ce point.
+    - Pourquoi ce choix : contrairement à une classification globale, YOLO localise chaque défaut sur l'image. Il obtient de bons scores sur la validation pour les défauts nets (`patches` : 0,943, `scratches` : 0,862) tout en restant léger (6,5 Mo) et rapide même sans GPU (~155 FPS sur CPU, 0,6 ms d'inférence sur GPU RTX PRO 2000). MobileSAM ajoute trop de latence et fonctionne mal sur les textures floues.
+    - Limites et améliorations possibles : les classes `crazing` (AP@0.5 = 0,325 sur la validation) et `rolled-in_scale` (0,426 sur la validation) restent moins bien détectées à cause de leurs contours peu marqués. Ajouter plus d'exemples ou utiliser des techniques adaptées aux classes difficiles (section 4) pourrait améliorer ce point.
     """)
     return
 
