@@ -202,9 +202,10 @@ def _(mo):
     mo.md(r"""
     ### 3.2 Modèle de deep learning : YOLOv8n et MobileSAM
 
-        Pour détecter et localiser les 6 types de défauts sur les images de Neu-DET, on utilise un modèle **YOLOv8n** (3,1 M de paramètres, 6,5 Mo) entraîné sur le split train (1 260 images, `imgsz=320`, 40 époques).
+    Pour détecter et localiser les 6 types de défauts sur les images de Neu-DET, on utilise un modèle **YOLOv8n** (3,1 M de paramètres, 6,5 Mo) entraîné sur le split train (1 260 images, `imgsz=320`, 40 époques).
 
-        Quelques choix faits pour l'entraînement et l'évaluation :
+    Quelques choix faits pour l'entraînement et l'évaluation :
+
     - Les augmentations de teinte et de saturation (`hsv_h`, `hsv_s`) sont désactivées puisque les images sont en niveaux de gris. On garde par contre les retournements (`flipud`, `fliplr`) et les variations de luminosité (`hsv_v`).
     - Le seuil de confiance est choisi uniquement sur le jeu de validation pour éviter toute fuite de données sur le test. On compare deux seuils : celui qui maximise le score F1, et celui qui minimise un coût simple où un défaut raté coûte 5 fois plus cher qu'une fausse alerte (`5 * FN + 1 * FP`).
     """)
