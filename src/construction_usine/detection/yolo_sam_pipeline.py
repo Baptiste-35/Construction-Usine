@@ -25,8 +25,36 @@ def _get_cfg() -> dict:
     return ConfigController.get_config().cfg
 
 
+def dossier_modeles() -> Path:
+    """Retourne (et crée si besoin) le dossier de stockage des modèles.
+
+    Returns:
+        Path: Chemin vers le dossier models à la racine du projet.
+    """
+    cfg = _get_cfg()
+    chemin = ROOT / cfg["local_paths"].get("models_dir", "models")
+    chemin.mkdir(parents=True, exist_ok=True)
+    return chemin
+
+
+def _chemin_modele_base(nom_ou_chemin: str) -> Path:
+    """Résout un nom de poids pré-entraîné vers le dossier models/.
+
+    Args:
+        nom_ou_chemin (str): Nom de fichier (ex. yolov8n.pt) ou chemin explicite.
+
+    Returns:
+        Path: Chemin cible sous models/ si seul le nom est fourni, sinon le chemin tel quel.
+    """
+    p = Path(nom_ou_chemin)
+    if not p.is_absolute() and len(p.parts) == 1:
+        return dossier_modeles() / p.name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
 def dossier_run(nom_run: str = "neu_yolov8n") -> Path:
-    """Retourne le dossier de sauvegarde d'un entraînement YOLO.
+    """Retourne le dossier de sauvegarde d'un entraînement YOLO sous models/.
 
     Args:
         nom_run (str, optional): Nom du dossier d'entraînement.
@@ -34,8 +62,7 @@ def dossier_run(nom_run: str = "neu_yolov8n") -> Path:
     Returns:
         Path: Chemin vers le dossier du run.
     """
-    cfg = _get_cfg()
-    return ROOT / cfg["local_paths"]["processed_dir"] / "yolo_runs" / nom_run
+    return dossier_modeles() / "yolo_runs" / nom_run
 
 
 def boite_xyxy_vers_yolo(
@@ -298,7 +325,7 @@ def entrainer_yolo_neu(
     config_yaml, _, _ = preparer_dataset_yolo()
     run_dir = dossier_run(nom_run)
     params = _params_entrainement(config_yaml, run_dir, epochs, imgsz, nom_run, cfg["App"]["datasets"]["seed"])
-    modele = YOLO(modele_base)
+    modele = YOLO(str(_chemin_modele_base(modele_base)))
     t0 = time.perf_counter()
     modele.train(**params)
     duree = time.perf_counter() - t0
@@ -669,7 +696,7 @@ def evaluer_yolo_plus_sam(
     """
     _, splits, classes = preparer_dataset_yolo()
     echantillons = _selectionner_echantillons_par_classe(splits["test"], classes)
-    sam = SAM(modele_sam)
+    sam = SAM(str(_chemin_modele_base(modele_sam)))
     visuels, temps_yolo, temps_sam = [], [], []
     for nom_classe in classes:
         if nom_classe not in echantillons:

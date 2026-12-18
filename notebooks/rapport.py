@@ -213,24 +213,26 @@ def _(mo):
 
 
 @app.cell
-def _(mo):
+def _():
     import json
+
     import matplotlib.pyplot as plt
+
     from construction_usine.detection.yolo_sam_pipeline import (
         charger_modele_neu,
         dossier_run,
         evaluer_yolo_plus_sam,
+        executer_pipeline_detection,
         preparer_dataset_yolo,
         visualiser_predictions_image,
     )
 
-    _run_dir = dossier_run("neu_yolov8n")
-    _json_path = _run_dir / "bilan_yolo_sam.json"
-    bilan_yolo_neu = json.loads(_json_path.read_text(encoding="utf-8")) if _json_path.exists() else None
     return (
-        bilan_yolo_neu,
         charger_modele_neu,
+        dossier_run,
         evaluer_yolo_plus_sam,
+        executer_pipeline_detection,
+        json,
         plt,
         preparer_dataset_yolo,
         visualiser_predictions_image,
@@ -238,11 +240,47 @@ def _(mo):
 
 
 @app.cell(hide_code=True)
+def _(mo):
+    bouton_pipeline_yolo = mo.ui.run_button(
+        label="Lancer la pipeline YOLOv8n + MobileSAM",
+    )
+    mo.vstack([
+        bouton_pipeline_yolo,
+        mo.md(
+            "*Télécharge yolov8n.pt et mobile_sam.pt dans ./models/ "
+            "s'ils ne sont pas encore présents.*"
+        ),
+    ])
+    return (bouton_pipeline_yolo,)
+
+
+@app.cell(hide_code=True)
+def _(bouton_pipeline_yolo, dossier_run, executer_pipeline_detection, json, mo):
+    if bouton_pipeline_yolo.value:
+        with mo.status.spinner(
+            title="Exécution de la pipeline YOLOv8n + MobileSAM en cours...",
+            subtitle="Téléchargement des poids dans ./models/ puis entraînement et évaluation.",
+        ):
+            executer_pipeline_detection(
+                epochs=40,
+                imgsz=320,
+                modele_base="yolov8n.pt",
+                nom_run="neu_yolov8n",
+            )
+
+    _json_path = dossier_run("neu_yolov8n") / "bilan_yolo_sam.json"
+    bilan_yolo_neu = json.loads(_json_path.read_text(encoding="utf-8")) if _json_path.exists() else None
+    return (bilan_yolo_neu,)
+
+
+@app.cell(hide_code=True)
 def _(bilan_yolo_neu, mo, plt):
     if bilan_yolo_neu is None:
-        _contenu_yolo = mo.callout(
+        mo.callout(
             mo.md(
-                "Fichier `bilan_yolo_sam.json` introuvable. Lancer d'abord `uv run python -m construction_usine`."
+                "Fichier `bilan_yolo_sam.json` introuvable dans `./models/yolo_runs/neu_yolov8n/`. "
+                "Cliquez sur **Lancer la pipeline YOLOv8n + MobileSAM** ci-dessus "
+                "(ou exécutez `uv run python -m construction_usine` en option)."
             ),
             kind="warn",
         )

@@ -70,3 +70,9 @@ def test_dessiner_boites_pil() -> None:
     )
     assert isinstance(out, Image.Image)
     assert out.size == (200, 200)
+
+def test_chemin_modele_base(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Vérifie la redirection des noms de poids vers le dossier models/."""
+    monkeypatch.setattr(pipeline, "dossier_modeles", lambda: tmp_path)
+    assert pipeline._chemin_modele_base("yolov8n.pt") == tmp_path / "yolov8n.pt"
+    assert pipeline._chemin_modele_base("mobile_sam.pt") == tmp_path / "mobile_sam.pt"
