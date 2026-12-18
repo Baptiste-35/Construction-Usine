@@ -20,9 +20,9 @@ from PIL import Image
 # Chemins et modes d'exécution
 # --------------------------------------------------------------------------
 RACINE = Path(__file__).resolve().parent.parent
-DONNEES = RACINE / "donnees"
-CACHE = RACINE / "cache"
-SORTIES = RACINE / "sorties"
+DONNEES = RACINE / "donnees_tp"
+CACHE = RACINE / "cache_tp"
+SORTIES = RACINE / "sorties_tp"
 for _d in (DONNEES, CACHE, SORTIES):
     _d.mkdir(exist_ok=True)
 
@@ -436,7 +436,7 @@ def matrice_confusion(y_vrai, y_pred, noms, taille: float = 9):
 # ==========================================================================
 # TD 2 : détection et segmentation
 # ==========================================================================
-MODELES = RACINE / "modeles"
+MODELES = RACINE / "modeles_tp"
 MODELES.mkdir(exist_ok=True)
 
 # Construction-PPE, version de novembre 2026 (Ultralytics, licence CC BY 4.0), téléchargé depuis l'archive officielle :

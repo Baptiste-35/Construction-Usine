@@ -232,3 +232,8 @@ data/
 *.pth
 *.onnx
 runs/
+
+# Dossiers utilisés par les TP
+donnees_tp/
+cache_tp/
+sorties_tp/
