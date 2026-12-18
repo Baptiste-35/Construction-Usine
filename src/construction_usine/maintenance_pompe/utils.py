@@ -861,10 +861,10 @@ def tracer_diagnostic(
 
     if est_log:
         axes[0].set_yscale("log")
-        axes[0].set_title(f"{groupe} - Score d'anomalie en échelle log")
+        axes[0].set_title(f"Détection d'anomalies en échelle log sur {groupe} (test)")
         axes[0].set_ylabel("Erreur MSE (log)")
     else:
-        axes[0].set_title(f"Détection réelle sur {groupe} (test)")
+        axes[0].set_title(f"Détection d'anomalies sur {groupe} (test)")
         axes[0].set_ylabel("Erreur MSE")
 
     axes[0].legend(fontsize=8)
@@ -895,10 +895,10 @@ def tracer_diagnostic(
     if est_log:
         axes[1].set_xscale("log")
         axes[1].set_xlabel(f"Erreur MSE {agg_label} (log)")
-        axes[1].set_title(f"Capteurs typiques en alerte - {groupe}")
+        axes[1].set_title(f"Capteurs qui déclenchent l'alerte - {groupe}")
     else:
         axes[1].set_xlabel(f"Erreur MSE {agg_label}")
-        axes[1].set_title("Capteurs qui déclenchent l'alerte")
+        axes[1].set_title(f"Capteurs qui déclenchent l'alerte - {groupe}")
 
     axes[1].legend(fontsize=8)
     fig.tight_layout()
