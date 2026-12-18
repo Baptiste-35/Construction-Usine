@@ -233,3 +233,4 @@ data/
 *.pth
 *.onnx
 runs/
+models/yolo_runs/
