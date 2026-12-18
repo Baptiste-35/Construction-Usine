@@ -228,10 +228,19 @@ marimo/_lsp/
 data/
 
 # Poids de modèles et résultats d'entraînement
-*.pt
-*.pth
-*.onnx
+# *.pt
+# *.pth
+# *.onnx
 runs/
+
+# Modèles du projet
+models/*
+!models/.gitkeep
+
+# Modèles des TP sauf ceux données 
+modeles_tp/*
+!modeles_tp/tp2_yolov8n_ppe_20ep.pt
+!modeles_tp/tp4_ddpm_fashion.pt
 
 # Dossiers utilisés par les TP
 donnees_tp/
