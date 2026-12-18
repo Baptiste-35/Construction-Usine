@@ -452,13 +452,14 @@ def _(mo):
     mo.md(r"""
     ### 3.3 Comparaisons de modèles et fiche de décision
 
+    #TODO compléter la baseline du tableau
     | Critère | Baseline (Histogramme/LBP + SVM) | YOLOv8n (retenu) | YOLOv8n + MobileSAM |
     |---|---|---|---|
-    | Sortie du modèle | Classe globale de l'image | Boîtes et classes des défauts | Boîtes, classes et masques de segmentation |
-    | Score sur le test | À compléter avec la baseline | mAP@0.5 = 0,716 (mAP@0.5:0.95 = 0,391) | Même détection que YOLOv8n |
-    | Temps d'inférence | À compléter | 0,6 ms d'inférence (1,1 ms total) sur GPU / ~6,4 ms (~155 FPS) sur CPU | 150 à 400 ms / image sur CPU |
-    | Poids des fichiers | Quelques Ko | 6,5 Mo (`best.pt`) | + 39 Mo (`mobile_sam.pt`) |
-    | Usage retenu | Non retenu (pas de localisation) | Retenu pour la détection temps réel | Utile uniquement pour l'analyse hors-ligne |
+    | Sortie du modèle |  | Boîtes et classes des défauts | Boîtes, classes et masques de segmentation |
+    | Score sur le test |  | mAP@0.5 = 0,716 (mAP@0.5:0.95 = 0,391) | Même détection que YOLOv8n |
+    | Temps d'inférence |  | 0,6 ms d'inférence (1,1 ms total) sur GPU / ~6,4 ms (~155 FPS) sur CPU | 150 à 400 ms / image sur CPU |
+    | Poids des fichiers |  | 6,5 Mo (`best.pt`) | + 39 Mo (`mobile_sam.pt`) |
+    | Usage retenu |  | Retenu pour la détection temps réel | Utile uniquement pour l'analyse hors-ligne |
 
     #### Fiche de décision
 
