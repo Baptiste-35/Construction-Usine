@@ -1,5 +1,7 @@
 import torch
-
+import random
+import numpy as np
+from construction_usine.tools.config import ConfigController
 
 def get_device() -> torch.device:
     """Choisit automatiquement le meilleur matériel disponible et le renvoie.
@@ -23,3 +25,15 @@ def get_threads() -> int:
         int: Le nombre de threads disponibles.
     """
     return torch.get_num_threads()
+
+def set_seed(seed: int | None = None) -> None:
+    """Fixe la graine aléatoire en utilisant celle de configs/default.yaml par défaut"""
+    if seed is None:
+        cfg = ConfigController.get_config().cfg
+        seed = cfg["App"]["datasets"]["seed"]
+
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
