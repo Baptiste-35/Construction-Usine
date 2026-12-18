@@ -227,3 +227,9 @@ __marimo__/
 .idea/
 
 data/
+
+# Poids de modèles et résultats d'entraînement
+*.pt
+*.pth
+*.onnx
+runs/
