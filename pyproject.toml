@@ -21,6 +21,8 @@ dependencies = [
     "pillow>=13.0.0",
     "pytest>=9.2.0",
     "ultralytics>=8.4.240",
+    "scikit-image>=0.26.0",
+    "scikit-learn>=1.9.1",
 ]
 
 

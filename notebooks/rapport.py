@@ -192,7 +192,127 @@ def _(mo):
     ## 3. Reconnaître les défauts (NEU-DET)
 
     ### 3.1 Baseline
-    Section réservée aux résultats de la baseline (Histogramme / LBP + SVM).
+
+    La baseline choisis sert de point de comparaison avec YOLO. Elle extrait des descripteurs visuels simples basé sur des variations en échelle de gris grâce à l'histogramme LBP, puis Un SVM apprend ensuite à associer ces caractéristiques à une classe.
+
+    Contrairement à YOLO, cette approche prédit une classe pour l'image entière : elle ne localise pas les défauts et ne fournit donc pas de boîtes.
+
+    Pour la sélection des paramètres du LBP, nous avons comparé visuellement et à l'aide de l'histogramme différentes combinaison pour finalement retenir 24 points pour un rayon de 3 pixels.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(plt):
+    from PIL import Image
+    from skimage.feature import local_binary_pattern
+    import numpy as np
+
+
+    def plot_exemple_lbp(image_path: str, n_points: int = 24, radius: int = 3) -> None:
+        """Affiche une image, sa carte LBP et l'histogramme normalisé associé."""
+        with Image.open(image_path) as image:
+            img_gris = np.asarray(image.convert("L").resize((200, 200)), dtype=np.uint8)
+
+        lbp = local_binary_pattern(img_gris, n_points, radius, method="uniform")
+        hist = np.bincount(lbp.astype(np.int32).ravel(), minlength=n_points + 2).astype(np.float32)
+        hist /= hist.sum()
+
+        fig, axes = plt.subplots(1, 3, figsize=(13, 3.8))
+
+        axes[0].imshow(img_gris, cmap="gray")
+        axes[0].set_title("Image niveaux de gris")
+        axes[0].axis("off")
+
+        axes[1].imshow(lbp, cmap="viridis")
+        axes[1].set_title(f"Carte LBP (P={n_points}, R={radius})")
+        axes[1].axis("off")
+
+        axes[2].bar(range(len(hist)), hist)
+        axes[2].set_title("Histogramme LBP normalisé")
+        axes[2].set_xlabel("Motif LBP")
+        axes[2].set_ylabel("Fréquence")
+
+        plt.tight_layout()
+        plt.show()
+
+    plot_exemple_lbp('./data/raw/NEU-DET/IMAGES/crazing_20.jpg', 24, 3)
+    plot_exemple_lbp('./data/raw/NEU-DET/IMAGES/crazing_20.jpg', 8, 3)
+    plot_exemple_lbp('./data/raw/NEU-DET/IMAGES/crazing_20.jpg', 24, 1)
+    return
+
+
+@app.cell
+def _():
+    from construction_usine.detection.baseline import baseline_detection
+
+    metrics = baseline_detection()
+    return (metrics,)
+
+
+@app.cell(hide_code=True)
+def _(metrics, plt):
+    from sklearn.metrics import ConfusionMatrixDisplay
+
+    def afficher_et_critiquer_resultats(resultats: dict) -> None:
+        """Affiche et critique les résultats retournés par baseline_detection."""
+        val_acc = resultats["validation_accuracy"]
+        test_acc = resultats["test_accuracy"]
+        ecart_val_test = val_acc - test_acc
+        duree = resultats["inference_time"]
+        rapport = resultats["classification_report"]
+        classes = resultats["classes"]
+        meilleur_c = resultats["best_c"]
+        matrix = resultats["confusion_matrix"]
+
+        sep2 = "=" * 68
+        sep1 = "-" * 68
+
+        # Tableau global
+        print(f"\n{sep2}")
+        print(f"{'RÉSULTATS DE LA BASELINE (LBP + SVM)':^68}")
+        print(sep2)
+        print(f"  Meilleur C          : {meilleur_c}")
+        print(f"  Temps d'inférence   : {duree*100000:.1f} ms")
+        print(f"  Accuracy validation : {val_acc * 100:.2f} %")
+        print(f"  Accuracy test       : {test_acc * 100:.2f} %")
+
+        # Tableau par classe
+        print(f"\n{'DÉTAIL PAR CLASSE':^68}")
+        print(sep1)
+        print(f"  {'Classe':<22} {'Precision':>10} {'Recall':>10} {'F1-score':>10}")
+        print(sep1)
+
+        scores_f1 = {}
+        supports = {}
+        for cls in classes:
+            m = rapport[cls]
+            scores_f1[cls] = m["f1-score"]
+            print(
+                f"  {cls:<22} {m['precision']:>10.2f} {m['recall']:>10.2f} "
+                f"{m['f1-score']:>10.2f}"
+            )
+    
+        print(sep2)
+
+        disp = ConfusionMatrixDisplay(confusion_matrix=matrix, display_labels=classes)
+        disp.plot(cmap="Blues", xticks_rotation=45)
+        plt.title("Matrice de confusion - Baseline LBP + SVM")
+        plt.tight_layout()
+        plt.show()
+    
+    afficher_et_critiquer_resultats(metrics)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    L'accuracy de validation étant plus élevée que celle de test d'environ 6 points de pourcentage, le modèle fait probablement preuve d'un surapprentissage. Cela peut être dû au fait que la meilleure valeur de C a été sélectionnée en ne prenant en compre que l'accuracy à chaque essai.
+
+    De plus, nous pouvoir voir que certains défauts sont confondus par le modèle, c'est le cas par exemple des "crazing" et des "rolled-in scale", tandis que les défauts de type "scratches" sont très mal détecté. Les métriques montrent que le modèle à plus tendance à attribuer certaines classes comme "crazing" ou "patches", ce qui peut être expliqué par effectivement un surapprentissage de certaine classes comparée à d'autres qui aurait été moins présentent dans les données d'entrainement.
+
+    Appliquer de la data augmentation pourrait nous permettre d'avoir de meilleur résultat pour cette baseline.
     """)
     return
 
@@ -213,7 +333,7 @@ def _(mo):
 
 
 @app.cell
-def _(mo):
+def _():
     import json
     import matplotlib.pyplot as plt
     from construction_usine.detection.yolo_sam_pipeline import (
@@ -334,9 +454,9 @@ def _(
     bilan_yolo_neu,
     bouton_yolo_sam,
     charger_modele_neu,
+    evaluer_yolo_plus_sam,
     mo,
     plt,
-    evaluer_yolo_plus_sam,
 ):
     if bouton_yolo_sam.value and bilan_yolo_neu is not None:
         _seuil_sam = bilan_yolo_neu["seuils"].get("seuil_cout_min", 0.30)
@@ -376,6 +496,7 @@ def _(
     _sortie_sam
     return
 
+
 @app.cell
 def _(
     bilan_yolo_neu,
@@ -409,6 +530,7 @@ def _(
     _visuel_test
     return
 
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -418,8 +540,8 @@ def _(mo):
     |---|---|---|---|
     | Sortie du modèle | Classe globale de l'image | Boîtes et classes des défauts | Boîtes, classes et masques de segmentation |
     | Score sur le test | À compléter avec la baseline | mAP@0.5 = 0,716 (mAP@0.5:0.95 = 0,391) | Même détection que YOLOv8n |
-    | Temps d'inférence | À compléter | 0,6 ms d'inférence (1,1 ms total) sur GPU / ~6,4 ms (~155 FPS) sur CPU | 150 à 400 ms / image sur CPU |
-    | Poids des fichiers | Quelques Ko | 6,5 Mo (`best.pt`) | + 39 Mo (`mobile_sam.pt`) |
+    | Temps d'inférence | ~0.04 ms | 0,6 ms d'inférence (1,1 ms total) sur GPU / ~6,4 ms (~155 FPS) sur CPU | 150 à 400 ms / image sur CPU |
+    | Poids des fichiers | ~120 Ko | 6,5 Mo (`best.pt`) | + 39 Mo (`mobile_sam.pt`) |
     | Usage retenu | Non retenu (pas de localisation) | Retenu pour la détection temps réel | Utile uniquement pour l'analyse hors-ligne |
 
     #### Fiche de décision
