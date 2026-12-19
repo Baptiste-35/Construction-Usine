@@ -3,6 +3,7 @@ import matplotlib.pyplot as plt
 from sklearn.metrics import average_precision_score, precision_recall_curve
 from construction_usine.data_loader.skab_dataloader import SKABController
 from construction_usine.tools.environment import set_seed
+import tqdm
 
 def creer_fenetres(
     X: np.ndarray, y: np.ndarray | None = None, taille: int = 32, pas: int = 1
@@ -238,7 +239,7 @@ def predire_erreurs_ae(
     modele.eval()
     errs_cap = []
     with torch.no_grad():
-        for debut in range(0, len(X_eval), batch_size):
+        for debut in tqdm(range(0, len(X_eval), batch_size)):
             batch_np = X_eval[debut : debut + batch_size]
             x_t = torch.tensor(batch_np, dtype=torch.float32, device=device)
             recon = modele(x_t)
@@ -440,14 +441,14 @@ def rechercher_hyperparams_dl(
 
 
 def tracer_comparaison_dl_val(
-    res_baseline_groupes: dict,
+    res_baseline_groupes: dict | None,
     res_dl_groupes: dict,
     groupes_noms: list[str] | None = None,
 ):
-    """Trace l'histogramme comparatif de l'AP sur validation (baselines vs Conv1D, A et B).
+    """Trace l'histogramme comparatif de l'AP de l'autoencodeur sur la validation avec ou sans les baselines
 
     Args:
-        res_baseline_groupes (dict): Résultats de validation PCA et Isolation Forest
+        res_baseline_groupes (dict | None): Résultats de validation PCA et Isolation Forest
             indexés par groupe et protocole.
         res_dl_groupes (dict): Résultats de validation Conv1D indexés par groupe et
             protocole.
@@ -468,15 +469,37 @@ def tracer_comparaison_dl_val(
 
     fig, ax = plt.subplots(figsize=(10, 4.3))
     x = np.arange(len(groupes_noms))
-    w = 0.13
-    series = [
-        ("PCA - A", [res_baseline_groupes[g][proto_a]["PCA"]["AP"] for g in groupes_noms], "#cfd8dc", -2.5),
-        ("IF - A", [res_baseline_groupes[g][proto_a]["IF"]["AP"] for g in groupes_noms], "#90a4ae", -1.5),
-        ("Conv1D - A", [res_dl_groupes[g][proto_a]["AP"] for g in groupes_noms], "#f5b041", -0.5),
-        ("PCA - B", [res_baseline_groupes[g][proto_b]["PCA"]["AP"] for g in groupes_noms], "#3498db", 0.5),
-        ("IF - B", [res_baseline_groupes[g][proto_b]["IF"]["AP"] for g in groupes_noms], "#2ecc71", 1.5),
-        ("Conv1D - B", [res_dl_groupes[g][proto_b]["AP"] for g in groupes_noms], "#e74c3c", 2.5),
-    ]
+
+    if res_baseline_groupes is None:
+        w = 0.32
+        series = [
+            ("Conv1D - A", [res_dl_groupes[g][proto_a]["AP"] for g in groupes_noms], "#f5b041", -0.5),
+            ("Conv1D - B", [res_dl_groupes[g][proto_b]["AP"] for g in groupes_noms], "#e74c3c", 0.5),
+        ]
+        titre = "Validation : Autoencodeur Conv1D (A et B)"
+        ncol = 2
+    else:
+        w = 0.13
+        series = [
+            ("PCA - A", [res_baseline_groupes[g][proto_a]["PCA"]["AP"] for g in groupes_noms], "#cfd8dc", -2.5),
+            ("IF - A", [res_baseline_groupes[g][proto_a]["IF"]["AP"] for g in groupes_noms], "#90a4ae", -1.5),
+            ("Conv1D - A", [res_dl_groupes[g][proto_a]["AP"] for g in groupes_noms], "#f5b041", -0.5),
+            ("PCA - B", [res_baseline_groupes[g][proto_b]["PCA"]["AP"] for g in groupes_noms], "#3498db", 0.5),
+            ("IF - B", [res_baseline_groupes[g][proto_b]["IF"]["AP"] for g in groupes_noms], "#2ecc71", 1.5),
+            ("Conv1D - B", [res_dl_groupes[g][proto_b]["AP"] for g in groupes_noms], "#e74c3c", 2.5),
+        ]
+        titre = "Validation : Baselines vs Autoencodeur Conv1D (A et B)"
+        ncol = 2
+
+    # w = 0.13
+    # series = [
+    #     ("PCA - A", [res_baseline_groupes[g][proto_a]["PCA"]["AP"] for g in groupes_noms], "#cfd8dc", -2.5),
+    #     ("IF - A", [res_baseline_groupes[g][proto_a]["IF"]["AP"] for g in groupes_noms], "#90a4ae", -1.5),
+    #     ("Conv1D - A", [res_dl_groupes[g][proto_a]["AP"] for g in groupes_noms], "#f5b041", -0.5),
+    #     ("PCA - B", [res_baseline_groupes[g][proto_b]["PCA"]["AP"] for g in groupes_noms], "#3498db", 0.5),
+    #     ("IF - B", [res_baseline_groupes[g][proto_b]["IF"]["AP"] for g in groupes_noms], "#2ecc71", 1.5),
+    #     ("Conv1D - B", [res_dl_groupes[g][proto_b]["AP"] for g in groupes_noms], "#e74c3c", 2.5),
+    # ]
     for lbl, vals, col, offset in series:
         ax.bar(x + offset * w, vals, width=w, label=lbl, color=col)
 
@@ -484,8 +507,8 @@ def tracer_comparaison_dl_val(
     ax.set_xticklabels(groupes_noms)
     ax.set_ylim(0, 1.08)
     ax.set_ylabel("Average Precision (AP) sur validation")
-    ax.set_title("Validation : Baselines vs Autoencodeur Conv1D (A et B)")
-    ax.legend(ncol=2, fontsize=8)
+    ax.set_title(titre)
+    ax.legend(ncol=ncol, fontsize=8)
     fig.tight_layout()
     return fig
 

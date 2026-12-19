@@ -510,7 +510,16 @@ def _(mo):
 
 
 @app.cell(hide_code=True)
-def _(SKABController, cols):
+def _(
+    PROTO_A,
+    PROTO_B,
+    SKABController,
+    cols,
+    df_anomaly_free,
+    mo,
+    preparer_protocole_a,
+    preparer_protocole_b,
+):
     # Chargement de anomaly-free (Protocole A)
     # df_anomaly_free, cols = load_skab_dataset()
 
@@ -526,8 +535,39 @@ def _(SKABController, cols):
     # Colonnes capteurs (on retire datetime, anomaly, changepoint)
     sensor_cols = [c for c in cols if c not in ("datetime", "anomaly", "changepoint")]
 
+    # Découpage strict validation (25%) / test (75%)
+    splits_groupes = {
+        "valve1": {"val": df_valve1[:4], "test": df_valve1[4:]},
+        "valve2": {"val": df_valve2[:1], "test": df_valve2[1:]},
+        "other": {"val": df_other[:3], "test": df_other[3:]},
+    }
+
+    # Protocoles
+    protocoles = [
+        (PROTO_A, lambda dfs: preparer_protocole_a(df_anomaly_free, dfs, sensor_cols)),
+        (PROTO_B, lambda dfs: preparer_protocole_b(dfs, sensor_cols)),
+    ]
+
+    # Etats des cellules marimo
+    get_pompe_res_baseline_val, set_pompe_res_baseline_val = mo.state(None)
+    get_pompe_res_dl_val, set_pompe_res_dl_val = mo.state(None)
+    get_pompe_params_baseline_val, set_pompe_params_baseline_val = mo.state(None)
+    get_pompe_params_dl_val, set_pompe_params_dl_val = mo.state(None)
+
     print(sensor_cols)
-    return df_other, df_valve1, df_valve2, sensor_cols
+    return (
+        get_pompe_params_baseline_val,
+        get_pompe_params_dl_val,
+        get_pompe_res_baseline_val,
+        get_pompe_res_dl_val,
+        protocoles,
+        sensor_cols,
+        set_pompe_params_baseline_val,
+        set_pompe_params_dl_val,
+        set_pompe_res_baseline_val,
+        set_pompe_res_dl_val,
+        splits_groupes,
+    )
 
 
 @app.cell(hide_code=True)
@@ -548,48 +588,45 @@ def _(mo):
     return
 
 
+@app.cell
+def _(mo):
+    pompe_baseline_button_val = mo.ui.run_button(label="Lancer PCA et IF sur la validation")
+    pompe_baseline_button_val
+    return (pompe_baseline_button_val,)
+
+
 @app.cell(hide_code=True)
 def _(
-    PROTO_A,
-    PROTO_B,
-    df_anomaly_free,
-    df_other,
-    df_valve1,
-    df_valve2,
     evaluer_scores,
     mo,
-    preparer_protocole_a,
-    preparer_protocole_b,
+    pompe_baseline_button_val,
+    protocoles,
     rechercher_hyperparams_baseline,
     scorer_if,
     scorer_pca,
-    sensor_cols,
+    set_pompe_params_baseline_val,
+    set_pompe_res_baseline_val,
+    splits_groupes,
     tracer_comparaison_baselines_val,
 ):
-    import matplotlib.pyplot as _plt
-
-    # Découpage strict validation (25%) / test (75%) - le test reste intact jusqu'à la Section 4
-    splits_groupes = {
-        "valve1": {"val": df_valve1[:4], "test": df_valve1[4:]},
-        "valve2": {"val": df_valve2[:1], "test": df_valve2[1:]},
-        "other": {"val": df_other[:3], "test": df_other[3:]},
-    }
-
-    # Définis une seule fois pour garantir exactement les mêmes clés partout
-    protocoles = [
-        (PROTO_A , lambda dfs: preparer_protocole_a(df_anomaly_free, dfs, sensor_cols)),
-        (PROTO_B, lambda dfs: preparer_protocole_b(dfs, sensor_cols)),
-    ]
+    mo.stop(
+        not pompe_baseline_button_val.value,
+        mo.callout(
+            mo.md("Cliquez sur le bouton ci-dessus."),
+            kind="warn",
+            title="Validation PCA / IF non lancée.",
+        ),
+    )
 
     # Réglage des hyperparamètres sur la validation de valve1 
     historique_val = []
-    meilleurs_params = {}
+    meilleurs_params_baseline = {}
 
     for _proto_nom, _prep_fn in protocoles:
         _X_tr_v, _X_ev_v, _y_ev_v = _prep_fn(splits_groupes["valve1"]["val"])
         _hist_p, _meilleurs_p = rechercher_hyperparams_baseline(_X_tr_v, _X_ev_v, _y_ev_v, _proto_nom)
         historique_val.extend(_hist_p)
-        meilleurs_params[_proto_nom] = _meilleurs_p
+        meilleurs_params_baseline[_proto_nom] = _meilleurs_p
 
     # Comparaison A vs B et PCA vs IF sur la VALIDATION des 3 groupes
     resultats_baseline_val = []
@@ -599,8 +636,8 @@ def _(
         res_baseline_val_groupes[_groupe] = {}
         for _proto_nom, _prep_fn in protocoles:
             _X_tr_v, _X_ev_v, _y_ev_v = _prep_fn(_split["val"])
-            _n_comp_opt = meilleurs_params[_proto_nom]["pca"]
-            _n_est_opt, _max_samp_opt = meilleurs_params[_proto_nom]["if"]
+            _n_comp_opt = meilleurs_params_baseline[_proto_nom]["pca"]
+            _n_est_opt, _max_samp_opt = meilleurs_params_baseline[_proto_nom]["if"]
 
             _m_pca = evaluer_scores(_y_ev_v, scorer_pca(_X_tr_v, _X_ev_v, _n_comp_opt))
             _m_if = evaluer_scores(_y_ev_v, scorer_if(_X_tr_v, _X_ev_v, _n_est_opt, _max_samp_opt))
@@ -624,6 +661,9 @@ def _(
     # Graphique
     _fig_base = tracer_comparaison_baselines_val(res_baseline_val_groupes)
 
+    set_pompe_res_baseline_val(res_baseline_val_groupes)
+    set_pompe_params_baseline_val(meilleurs_params_baseline)
+
     mo.vstack([
         mo.md("**Exploration des hyperparamètres sur `valve1` (Validation)**"),
         mo.ui.table(historique_val),
@@ -631,12 +671,7 @@ def _(
         _fig_base,
         mo.ui.table(resultats_baseline_val),
     ])
-    return (
-        meilleurs_params,
-        protocoles,
-        res_baseline_val_groupes,
-        splits_groupes,
-    )
+    return
 
 
 @app.cell(hide_code=True)
@@ -664,22 +699,43 @@ def _(mo):
          - `canaux = 16` -> `256` valeurs latentes (compression $\times$ 1) ;
        - Nous testons 15 et 30 époques (`lr = 1e-3`, `batch_size = 64`)
     2. **Comparer les Protocoles A et B** sur les 3 groupes (`valve1`, `valve2`, `other`).
+    3. **Comparaison avec la baseline**
     """)
     return
 
 
+@app.cell
+def _(mo):
+    ae_button = mo.ui.run_button(label="Lancer l'entrainement de la grille Conv1D")
+    ae_button
+    return (ae_button,)
+
+
 @app.cell(hide_code=True)
 def _(
+    ae_button,
     entrainer_ae,
     evaluer_scores,
     mo,
     predire_erreurs_ae,
     protocoles,
     rechercher_hyperparams_dl,
-    res_baseline_val_groupes,
+    set_pompe_params_dl_val,
+    set_pompe_res_dl_val,
     splits_groupes,
     tracer_comparaison_dl_val,
 ):
+    mo.stop(
+            not ae_button.value,
+            mo.callout(
+                mo.md("Cliquez sur le bouton ci-dessus."),
+                kind="warn",
+                title="Validation Autoencodeurs non lancée.",
+            ),
+        )
+
+
+
     # Exploration des hyperparamètres sur la validation de valve1 (Protocoles A et B)
     historique_dl_val = []
     meilleurs_params_dl = {}
@@ -690,7 +746,7 @@ def _(
         historique_dl_val.extend(_hist_dl)
         meilleurs_params_dl[_proto_nom] = _meilleurs_dl
 
-    # 2. Comparaison sur la VALIDATION des 3 groupes (le TEST reste intact)
+    # Comparaison sur la validation des 3 groupes
     res_dl_val_groupes = {}
     _resultats_dl_val = []
 
@@ -717,8 +773,11 @@ def _(
                 "Meilleur F1 (val)": _m_g["meilleur_F1"],
             })
 
+    set_pompe_res_dl_val(res_dl_val_groupes)
+    set_pompe_params_dl_val(meilleurs_params_dl)
+
     # Figure : comparaison globale sur validation (PCA vs IF vs Conv1D)
-    _fig_dl = tracer_comparaison_dl_val(res_baseline_val_groupes, res_dl_val_groupes)
+    _fig_dl = tracer_comparaison_dl_val(res_baseline_groupes=None, res_dl_groupes=res_dl_val_groupes)
     mo.vstack([
         mo.md("**Grille d'hyperparamètres Conv1D sur `valve1` (Validation)**"),
         mo.ui.table(historique_dl_val),
@@ -726,7 +785,42 @@ def _(
         _fig_dl,
         mo.ui.table(_resultats_dl_val),
     ])
-    return meilleurs_params_dl, res_dl_val_groupes
+    return (res_dl_val_groupes,)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    **Graphique de validation avec celle de la baseline côte à côte :**
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(
+    get_pompe_res_baseline_val,
+    get_pompe_res_dl_val,
+    mo,
+    tracer_comparaison_dl_val,
+):
+    _res_baseline = get_pompe_res_baseline_val()
+    _res_dl = get_pompe_res_dl_val()
+
+    if not (_res_baseline and _res_dl):
+        _sortie = mo.callout(
+            mo.md("Veuillez exécuter la ou les cellules correspondantes."),
+            kind="warn",
+            title="Partie Baseline ou Autoencodeur non lancé",
+        )
+    else:
+        _fig_dl = tracer_comparaison_dl_val(
+            res_baseline_groupes=_res_baseline,
+            res_dl_groupes=_res_dl,
+        )
+        _sortie = mo.vstack([_fig_dl])
+
+    _sortie
+    return
 
 
 @app.cell(hide_code=True)
@@ -749,25 +843,54 @@ def _(mo):
     return
 
 
+@app.cell
+def _(mo):
+    pompe_test_button = mo.ui.run_button(label="Entraîner et évaluer les 3 modèles (test)")
+    pompe_test_button
+    return (pompe_test_button,)
+
+
 @app.cell(hide_code=True)
 def _(
     PROTO_B,
     construire_tableau_moyennes_test,
     evaluer_groupe_test,
-    meilleurs_params,
-    meilleurs_params_dl,
+    get_pompe_params_baseline_val,
+    get_pompe_params_dl_val,
     mo,
+    pompe_test_button,
     protocoles,
     splits_groupes,
     tracer_comparaison_test,
 ):
+    _params_baseline = get_pompe_params_baseline_val()
+    _params_dl = get_pompe_params_dl_val()
+
+    mo.stop(
+        not pompe_test_button.value,
+        mo.callout(
+            mo.md("Cliquez sur le bouton ci-dessus pour lancer l'évaluation sur le test."),
+            kind="warn",
+            title="Test non lancé",
+        ),
+    )
+
+    mo.stop(
+        _params_baseline is None or _params_dl is None,
+        mo.callout(
+            mo.md("Lancez d'abord l'entraînement/calibrage de la baseline et de la grille autoencodeur dans la validation."),
+            kind="warn",
+            title="Paramètres indisponibles",
+        ),
+    )
+
     _proto_retenu = PROTO_B
     _prep_b = dict(protocoles)[_proto_retenu]
 
-    _k_opt = meilleurs_params[_proto_retenu]["pca"]
-    _n_est_opt, _ms_opt = meilleurs_params[_proto_retenu]["if"]
-    _c_opt = meilleurs_params_dl[_proto_retenu]["canaux"]
-    _ep_opt = meilleurs_params_dl[_proto_retenu]["epochs"]
+    _k_opt = _params_baseline[_proto_retenu]["pca"]
+    _n_est_opt, _ms_opt = _params_baseline[_proto_retenu]["if"]
+    _c_opt = _params_dl[_proto_retenu]["canaux"]
+    _ep_opt = _params_dl[_proto_retenu]["epochs"]
 
     _groupes = ["valve1", "valve2", "other"]
     res_test = {}
@@ -818,7 +941,7 @@ def _(mo):
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(mo):
     selecteur_groupe = mo.ui.dropdown(
         options=["valve1", "valve2", "other"],
