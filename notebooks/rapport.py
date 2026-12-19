@@ -17,7 +17,7 @@ def _():
     LOGGER = logging.getLogger("Marimo")
 
     config = ConfigController.get_config(ROOT / "configs" / "default.yaml").cfg
-    return (mo,)
+    return config, mo
 
 
 @app.cell(hide_code=True)
@@ -98,6 +98,24 @@ def _(first_button):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    Le dataset Neu-DET est équilibré : aucune classe n'est majoritaire (voir ratios des splits plus bas). Cela nous permet d'éviter dans un premier temps de créer une pipeline d'augmentations des données.
+    """)
+    return
+
+
+@app.cell
+def _(analysis, config, first_button):
+    from pathlib import Path
+
+    if first_button.value:
+        analysis.plot_hist_classes_neu(
+            Path(config["local_paths"]["interim_dir"]) / "NEU-DET" / "annotations.json")
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     Les images et les boîtes de Neu-DET sont converties en interne pour en faire des DataLoaders classiques de pytorch ; elles deviennent donc facilement utilisables comme le FashionMNIST (livré avec la bibliothèque pytorch).
 
     Avec :
@@ -112,7 +130,9 @@ def _(mo):
 
 
 @app.cell
-def _(loaders):
+def _(loaders, mo):
+    mo.stop(loaders is None, "Lancer le chargement du dataset")
+
     images, labels = next(iter(loaders["train"]))
     {"Forme des tenseurs d'images": images[0].shape, "Clés du dictionnaire des labels": labels[0].keys()}
     return
@@ -175,7 +195,8 @@ def _(mo):
 
 @app.cell
 def _(mo, multiselect):
-    mo.hstack([multiselect, mo.md(f"Has value: {multiselect.value}")])
+    mo.hstack(
+        [multiselect, mo.md("Séléctionner les colonnes a affiché. Par défaut : Accelerometer1RMS")])
     return
 
 
@@ -183,6 +204,8 @@ def _(mo, multiselect):
 def _(analysis, multiselect, train_skab_df):
     if multiselect.value:
         analysis.plot_skab(train_skab_df, multiselect.value)
+    else:
+        analysis.plot_skab(train_skab_df, ["Accelerometer1RMS"])
     return
 
 
@@ -213,7 +236,7 @@ def _(mo):
 
 
 @app.cell
-def _(mo):
+def _():
     import json
     import matplotlib.pyplot as plt
     from construction_usine.detection.yolo_sam_pipeline import (
@@ -334,9 +357,9 @@ def _(
     bilan_yolo_neu,
     bouton_yolo_sam,
     charger_modele_neu,
+        evaluer_yolo_plus_sam,
     mo,
     plt,
-    evaluer_yolo_plus_sam,
 ):
     if bouton_yolo_sam.value and bilan_yolo_neu is not None:
         _seuil_sam = bilan_yolo_neu["seuils"].get("seuil_cout_min", 0.30)
@@ -376,6 +399,7 @@ def _(
     _sortie_sam
     return
 
+
 @app.cell
 def _(
     bilan_yolo_neu,
@@ -408,6 +432,7 @@ def _(
         _visuel_test = mo.md("Lancez d'abord le pipeline (`uv run python -m construction_usine`) pour voir un exemple.")
     _visuel_test
     return
+
 
 @app.cell(hide_code=True)
 def _(mo):
