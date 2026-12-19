@@ -10,26 +10,34 @@ def _():
     import logging
     from construction_usine.tools.config import ConfigController, ROOT
     from construction_usine.tools.environment import set_seed
-    from construction_usine.maintenance_pompe.utils import (
-        creer_fenetres,
+    from construction_usine.maintenance_pompe.pompe_baselines import (
+        rechercher_hyperparams_baseline,
+        scorer_if,
+        scorer_pca,
+    )
+    from construction_usine.maintenance_pompe.pompe_deep_learning import (
+        entrainer_ae,
+        predire_erreurs_ae,
+        rechercher_hyperparams_dl,
+    )
+    from construction_usine.maintenance_pompe.pompe_utils import (
+        calculer_bilan_detection,
         preparer_protocole_a,
         preparer_protocole_b,
         evaluer_scores,
-        scorer_pca,
-        scorer_if,
-        creer_ae_conv1d,
-        entrainer_ae,
-        predire_erreurs_ae,
-        rechercher_hyperparams_baseline,
-        tracer_comparaison_baselines_val,
-        rechercher_hyperparams_dl,
-        tracer_comparaison_dl_val,
-        evaluer_groupe_test,
-        tracer_comparaison_test,
-        construire_tableau_moyennes_test,
-        calculer_bilan_detection,
-        tracer_diagnostic
     )
+    from construction_usine.maintenance_pompe.pompe_tracer_graphique import (
+        tracer_comparaison_baselines_val,
+        tracer_comparaison_dl_val,
+        tracer_comparaison_test,
+        tracer_diagnostic,
+    )
+
+    from construction_usine.maintenance_pompe.pompe_evaluation_test import (
+        construire_tableau_moyennes_test,
+        evaluer_groupe_test,
+    )
+
     from construction_usine.data_loader.data_controller import load_skab_dataset
     from construction_usine.data_loader.skab_dataloader import SKABController
     from construction_usine.data_loader.analysis import plot_skab
@@ -492,7 +500,7 @@ def _(mo):
     ## 5. Séries temporelles - Maintenance des pompes
     ### 5.1. Objectif et présentation des données SKAB
 
-    L'objectif est de détecter les anomalies de fonctionnement sur une pompe industrielle à partir de ses capteurs multivariés (vibrations, courant, pression, température, tension, débit) afin d'intervenir avant la panne critique.
+    L'objectif est de détecter les anomalies de fonctionnement sur une pompe industrielle à partir de plusieurs capteurs (vibrations, courant, pression, température, tension, débit) afin d'intervenir avant la panne critique.
 
     **Les données (SKAB) :**
     - **Source :** Banc d'essai de pompe à eau instrumenté par 8 capteurs mesurés à 1 Hz (1 mesure/seconde), avec des anomalies réelles provoquées et étiquetées (`anomaly` $\in \{0, 1\}$, `changepoint`).
@@ -1040,7 +1048,7 @@ def _(mo):
     | Coût (annotation, entraînement, inférence, matériel) | 1 à 2 secondes d'entrainement |
     | Principaux cas d'échec | Baisse de performance sur le groupe other en test et retrait face à Isolation Forest et PCA sur valve2 en test |
     | Le deep learning est-il justifié ici ? | Non la PCA (k=10) garde un AP moyen légèrement supérieur sur le test  |
-    | Déployable en l'état ? Sinon, que manque-t-il ? | Non |
+    | Déployable en l'état ? Sinon, que manque-t-il ? | Performance insuffisante : sur valve1 en test, 23 % des anomalies sont manquées (1155 sur 5078) et environ 15 % des fenêtres normales déclenchent une fausse alerte (496 sur 3332). - Résultats instables : l'AP de Conv1D passe de 0.931 en validation à 0.600 en test sur other. - Le protocole B suppose 400 s de fonctionnement sain à chaque démarrage.|
     """)
     return
 
