@@ -122,10 +122,21 @@ def report_class_balance(
         flag = "  <- RARE" if share < rare_factor * uniform else ""
         lines.append(row + f"{total[cls]:>9}{share:>8.1%}{flag}")
 
+    count_for_split = {}
+    for n in names:
+        values = list(stats[n][level].values())
+        count_for_split[n] = round(max(values) / max(min(values), 1), 2)
+
+    row = ""
+    for ctn in count_for_split.values():
+        row += f"{ctn:>16}"
+
+    lines.append(f"{'Ratios':<18}" + row)
+
     counts = [total[c] for c in classes]
     ratio = max(counts) / max(min(counts), 1)
-    lines.append(f"\nRatio d'imbalance (max/min) : {ratio:.2f}")
-    print("\n".join(lines))
+    lines.append(f"\nRatio d'imbalance total (max/min) : {ratio:.2f}")
+    LOGGER.info("\n".join(lines))
 
     rare = [c for c in classes if total[c] / grand_total < rare_factor * uniform]
     return {"total": total, "rare": rare, "imbalance_ratio": ratio}
