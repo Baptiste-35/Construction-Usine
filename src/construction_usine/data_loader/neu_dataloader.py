@@ -57,7 +57,7 @@ class NEUDETController:
             "ratios": cfg["App"]["datasets"]["neu_ratios"],
         }
 
-    def get_classes(self):
+    def get_classes(self) -> list[str]:
         """Retourne toutes les classes de défauts extraites du dataset.
 
         Returns:
@@ -67,7 +67,18 @@ class NEUDETController:
 
         with open(classes_path) as file:
             data = json.load(file)
+        return list(data)
 
+    def get_mapping(self) -> dict[str, int]:
+        """Retourne toutes les classes de défauts extraites du dataset.
+
+           Returns:
+               dict[str, int]: Liste contenant les classes de défauts
+           """
+        classes_path = ROOT / self.config_handler["processed_dir"] / "classes.json"
+
+        with open(classes_path) as file:
+            data = json.load(file)
         return data
 
     @staticmethod
@@ -325,7 +336,8 @@ class NEUDETController:
             n: json.loads((self.config_handler["processed_dir"] / f"{n}.json").read_text(encoding="utf-8"))
             for n in SPLITS
         }
-        classes = json.loads((self.config_handler["processed_dir"] / "classes.json").read_text(encoding="utf-8"))
+        classes = list(json.loads(
+            (self.config_handler["processed_dir"] / "classes.json").read_text(encoding="utf-8")))
         return splits, classes
 
     def get_neu_dataloaders(
@@ -415,4 +427,7 @@ class NEUDETController:
         processed_dir.mkdir(parents=True, exist_ok=True)
         for name, records in splits.items():
             (processed_dir / f"{name}.json").write_text(json.dumps(records, indent=2), encoding="utf-8")
-        (processed_dir / "classes.json").write_text(json.dumps(classes, indent=2), encoding="utf-8")
+
+        class_to_idx = {name: i + 1 for i, name in enumerate(classes)}
+        (processed_dir / "classes.json").write_text(json.dumps(class_to_idx, indent=2),
+                                                    encoding="utf-8")
