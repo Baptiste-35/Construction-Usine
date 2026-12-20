@@ -6,6 +6,7 @@ local_paths:
   raw_dir: "data/raw"
   processed_dir: "data/processed"
   interim_dir: "data/interim"
+  models_dir: "models"
 
 App:
   name: "Usine 4.0"
@@ -22,3 +23,10 @@ App:
 
     neu_ratios: *defaults_ratios
     skab_ratios: *defaults_ratios
+
+  hf_token: None
+
+  models_url_hf:
+    yolov8:
+      name: "yolov8.pt"
+      url: "https://huggingface.co/<user>/<repo>/resolve/<rev>/<fichier>"

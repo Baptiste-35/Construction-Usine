@@ -12,8 +12,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 from torch import save
 
-from construction_usine.tools.config import ROOT
-
+from construction_usine.tools.config import ROOT, ConfigController
 
 LOGGER = logging.getLogger(__name__)
 
@@ -69,8 +68,8 @@ def traitement_donnees(n_points: int, radius: int) -> tuple:
     Returns:
         tuple: Les données traitées (X_train, y_train, X_val, y_val, X_test, y_test).
     """
-
-    data_dir = Path(f"{ROOT}/data/processed/NEU-DET")
+    cfg = ConfigController.get_config().cfg
+    data_dir = ROOT / cfg["local_paths"]["processed_dir"] / "NEU-DET"
     train_path = data_dir / "train.json"
     val_path = data_dir / "val.json"
     test_path = data_dir / "test.json"
@@ -128,7 +127,13 @@ def baseline_detection(C_VALUES = C_VALUES, RADIUS = RADIUS, N_POINTS = N_POINTS
         ValueError: Si le split train contient moins de deux classes.
     """
 
-    X_train, y_train, X_val, y_val, X_test, y_test, classes = traitement_donnees(RADIUS, N_POINTS)
+    X_train, y_train, X_val, y_val, X_test, y_test, classes = traitement_donnees(
+        n_points=N_POINTS,
+        radius=RADIUS,
+    )
+
+    if isinstance(classes, dict):
+        classes = list(classes.keys())
 
     if len(np.unique(y_train)) < 2:
         raise ValueError("Le split train doit contenir au moins deux classes pour entraîner le SVM.")

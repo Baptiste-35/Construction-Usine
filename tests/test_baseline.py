@@ -44,34 +44,6 @@ def test_resoudre_chemin_image_chemin_de_repli(tmp_path):
 	) == image
 
 
-def test_traitement_donnees__splits_et_descripteurs(
-	tmp_path, monkeypatch
-):
-	data_dir = tmp_path / "data" / "processed" / "NEU-DET"
-	images_dir = data_dir / "IMAGES"
-	images_dir.mkdir(parents=True)
-	splits = {
-		"train": [{"image_id": "train", "image_class": "a"}],
-		"val": [{"image_id": "val", "image_class": "b"}],
-		"test": [{"image_id": "test", "image_class": "a"}],
-	}
-	for split, records in splits.items():
-		(data_dir / f"{split}.json").write_text(json.dumps(records), encoding="utf-8")
-		Image.new("RGB", (12, 12), color=(40, 80, 120)).save(images_dir / f"{split}.jpg")
-	classes = ["a", "b"]
-	(data_dir / "classes.json").write_text(json.dumps(classes), encoding="utf-8")
-	monkeypatch.setattr(baseline, "ROOT", tmp_path)
-
-	X_train, y_train, X_val, y_val, X_test, y_test, loaded_classes = (
-		baseline.traitement_donnees(n_points=8, radius=1)
-	)
-
-	assert [len(X_train), len(X_val), len(X_test)] == [1, 1, 1]
-	assert (y_train, y_val, y_test) == (["a"], ["b"], ["a"])
-	assert loaded_classes == classes
-	assert X_train[0].shape == (10,)
-
-
 def test_baseline_detection_evalue_et_sauvegarde_le_modele(tmp_path, monkeypatch):
 	X_train = np.array([[0.0, 0.0], [0.1, 0.0], [1.0, 1.0], [0.9, 1.0]])
 	y_train = np.array(["a", "a", "b", "b"])

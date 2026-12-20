@@ -1,9 +1,12 @@
+import json
 import logging
 from collections import Counter
+from pathlib import Path
 
 import matplotlib.patches as patches
 import matplotlib.pyplot as plt
 import pandas as pd
+import seaborn as sns
 import torch
 from torch.utils.data import DataLoader
 
@@ -22,6 +25,8 @@ def plot_neudet_samples_with_boxes(loader: DataLoader, n: int = 8, ncols: int = 
     Returns:
         None
     """
+    sns.set_theme()
+
     classes = loader.dataset.classes  # Réccupère la liste des classes NEU-DET
 
     images, targets = next(iter(loader))  # tuples de longueur batch_size
@@ -118,23 +123,36 @@ def report_class_balance(
         flag = "  <- RARE" if share < rare_factor * uniform else ""
         lines.append(row + f"{total[cls]:>9}{share:>8.1%}{flag}")
 
+    count_for_split = {}
+    for n in names:
+        values = list(stats[n][level].values())
+        count_for_split[n] = round(max(values) / max(min(values), 1), 2)
+
+    row = ""
+    for ctn in count_for_split.values():
+        row += f"{ctn:>16}"
+
+    lines.append(f"{'Ratios':<18}" + row)
+
     counts = [total[c] for c in classes]
     ratio = max(counts) / max(min(counts), 1)
-    lines.append(f"\nRatio d'imbalance (max/min) : {ratio:.2f}")
-    print("\n".join(lines))
+    lines.append(f"\nRatio d'imbalance total (max/min) : {ratio:.2f}")
+    LOGGER.info("\n".join(lines))
 
     rare = [c for c in classes if total[c] / grand_total < rare_factor * uniform]
     return {"total": total, "rare": rare, "imbalance_ratio": ratio}
 
 
 def plot_skab(skab_dataframe: pd.DataFrame, columns_to_display: list[str]):
-    r"""Créer le graphique qui affiche les différentes données de SKAB (série temporelle)
+    r"""Créer le graphique qui affiche les différentes données de SKAB (série temporelle).
 
     Args:
         skab_dataframe (pd.DataFrame) : le dataframe SKABa visualisé
         columns_to_display (list[str]) : la liste des colonnes à afficher. Seuls les colonnes du
                                         \ dataset sont acceptées
     """
+    sns.set_theme()
+
     _fig, _ax = plt.subplots(1, 1, figsize=(9, 6.2))
     for col in columns_to_display:
         if col in skab_dataframe.columns:
@@ -148,3 +166,40 @@ def plot_skab(skab_dataframe: pd.DataFrame, columns_to_display: list[str]):
     _ax.legend(fontsize=7)
 
     plt.show()
+
+
+def plot_hist_classes_neu(neu_interim_json_path: str | Path) -> None:
+    """Affiche l'histogramme de répartitions des classes d'images dans le dataset donnée.
+
+    Args:
+        neu_interim_json_path (str|Path) : chemin vers le fichier JSON a consulté
+
+    Returns:
+        None
+    """
+    if not Path(neu_interim_json_path).exists():
+        raise FileNotFoundError("Le fichier spécifié est introuvable")
+
+    with open(neu_interim_json_path) as f:
+        sns.set_theme()
+
+        neu_interim_json = json.load(f)
+
+        types_in_images = [elt["image_class"] for elt in neu_interim_json]
+
+        result = Counter(types_in_images)
+
+        data = {"Classes": result.keys(), "Quantités": result.values()}
+        df = pd.DataFrame(data)
+
+        fig, ax = plt.subplots(1, 1, figsize=(9, 6))
+        sns.barplot(x="Classes", y="Quantités", data=df, palette="Set2", hue="Classes",
+                    legend=False)
+        ax.axhline(
+            y=sum(data["Quantités"]) / len(data["Quantités"]), color="red", linestyle="--",
+            linewidth=2, label="Moyenne"
+        )
+        ax.legend()
+
+        plt.title("Répartition des classes dans le dataset (sans splits)")
+        plt.show()
