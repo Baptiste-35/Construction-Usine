@@ -1,106 +1,64 @@
-# construction-usine
+# Projet Deep Learning — Usine 4.0
 
-[![Python](https://img.shields.io/badge/python-%3E%3D3.11-blue.svg)](https://www.python.org/)
-[![Package Manager](https://img.shields.io/badge/package%20manager-uv-blueviolet.svg)](https://docs.astral.sh/uv/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org/get-started/locally/)
+[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black)](https://huggingface.co/)
 
-Modèle de classification de pièces d'usine défectueuses
+[![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/downloads/)
+[![uv](https://img.shields.io/badge/uv-package%20manager-DE5FE9?style=flat-square&logo=uv&logoColor=white)](https://docs.astral.sh/uv/getting-started/installation/)
+[![marimo](https://img.shields.io/badge/marimo-notebook-1C7362?style=flat-square)](https://marimo.io)
+[![pytest](https://img.shields.io/badge/pytest-tests-0A9EDC?style=flat-square&logo=pytest&logoColor=white)](https://docs.pytest.org/)
 
-## Table des matières
+## Sommaire
+<img src="https://upload.wikimedia.org/wikipedia/commons/f/f8/CY_Tech.svg" align="right"
+     alt="Logo CY Tech" width="170">
 
-- [Aperçu](#aperçu)
-- [Prérequis](#prérequis)
-- [Installation](#installation)
-- [Utilisation](#utilisation)
-- [Tests](#tests)
-- [Structure du projet](#structure-du-projet)
-- [Travail en groupe & Contribution](#travail-en-groupe--contribution)
-- [Licence](#licence)
+- [Présentation](#présentation) : Présentation du projet et de ses membres
+- [Environnement](#environnement) : Prérequis et outils utilisés
+- [Lancer le projet](#lancer-le-projet) : Instructions pour lancer le rapport et les pipelines
 
-## Aperçu
+## Présentation
+Projet d'Application Deep Learning de l'année 2026-2027 de CY Tech réalisé par :
+- Baptiste LAMBERT
+- Jonathan NGO
+- Bari-Joris BOICOS
+- Tom CONTI
 
-Ce projet est développé en groupe dans un cadre académique. Il s'appuie sur l'écosystème Python pour le traitement de données, la visualisation, l'expérimentation interactive et l'apprentissage automatique / vision par ordinateur.
+Le projet est présenté sous forme d'un rapport interactif Marimo couvrant la détection de défauts visuels sur pièces industrielles (**NEU-DET**), le déséquilibrage forcé avec data augmentation, et la détection d'anomalies sur séries temporelles de pompes (**SKAB**).
 
-Principales bibliothèques utilisées :
-- **Calcul scientifique & données** : `numpy`, `pandas`, `pillow`
-- **Deep Learning / Vision** : `torch`, `torchvision`
-- **Visualisation & notebooks** : `matplotlib`, `jupyter`, `marimo`
-- **Tests** : `pytest`
+## Environnement
 
-## Prérequis
+- Python `>= 3.11`
+- `uv` (gestionnaire de paquets et d'environnements)
+- PyTorch & TorchVision *(GPU recommandé pour réentraîner YOLOv8n, optionnel pour l'évaluation)*
+- YOLOv8n & MobileSAM (Ultralytics), OpenCV
+- Marimo
+- `pytest`
+- `huggingface_hub`
 
-- **Python** : version `>= 3.11`
-- **uv** : gestionnaire de paquets et d'environnements Python ([installation de uv](https://docs.astral.sh/uv/getting-started/installation/))
+**Besoin d'installer `uv` ?** Voir le [guide d'installation officiel](https://docs.astral.sh/uv/getting-started/installation/).
 
-## Installation
+## Lancer le projet
+Toutes les commandes ci-dessous s'exécutent depuis la **racine du projet**, sauf mention contraire.
 
-1. Cloner le dépôt :
-   ```bash
-   git clone <URL_DU_DEPOT>
-   cd construction-usine
-   ```
+Avant tout, cloner le dépôt et installer les dépendances à partir de `uv.lock` :
 
-2. Installer les dépendances et créer l'environnement virtuel à partir de `uv.lock` :
-   ```bash
-   uv sync
-   ```
-
-Pour exécuter une commande dans l'environnement géré par `uv`, utilisez `uv run <commande>` (ou activez `.venv` manuellement).
-
-## Utilisation
-
-### Notebooks Jupyter
 ```bash
-uv run jupyter lab
+git clone <URL_DU_DEPOT>
+cd Construction-Usine
+uv sync
 ```
-*(ou `uv run jupyter notebook` selon vos habitudes)*
 
-### Notebooks réactifs Marimo
+### Ouvrir le rapport interactif (Marimo)
+En mode lecture seule (recommandé pour consulter et tester les cellules sans modifier le code) :
+
 ```bash
-uv run marimo edit <chemin_vers_notebook.py>
+uv run marimo run notebooks/rapport.py
 ```
 
-### Scripts Python
+En mode édition :
+
 ```bash
-uv run python <chemin_vers_script.py>
+uv run marimo edit notebooks/rapport.py
 ```
 
-## Tests
-
-Lancer la suite de tests avec `pytest` :
-```bash
-uv run pytest
-```
-
-## Structure du projet
-
-À adapter selon l'organisation réelle de votre dépôt :
-
-```text
-construction-usine/
-├── data/              # Jeux de données (bruts ou traités, si applicable)
-├── notebooks/         # Notebooks Jupyter et/ou Marimo d'exploration et d'analyse
-├── src/               # Code source principal du projet
-│   └── construction_usine/
-├── tests/             # Tests unitaires et d'intégration (pytest)
-├── pyproject.toml     # Configuration du projet et dépendances déclarées
-├── uv.lock            # Versions verrouillées des dépendances
-└── README.md
-```
-
-## Travail en groupe & Contribution
-
-1. Récupérer les dernières mises à jour avant de commencer :
-   ```bash
-   git pull origin main
-   uv sync
-   ```
-2. Créer une branche dédiée pour vos modifications :
-   ```bash
-   git checkout -b feat/nom-de-la-fonctionnalite
-   ```
-3. Si vous ajoutez ou mettez à jour des dépendances, mettez à jour `pyproject.toml` et `uv.lock` via `uv` (ex. `uv add <paquet>`) et commitez les deux fichiers ensemble.
-4. Vérifier que les tests passent (`uv run pytest`) avant d'ouvrir une Pull Request / Merge Request.
-
-## Licence
-
-Projet académique — MIT License
+> Un export HTML du rapport est également présent dans `notebooks/__marimo__/rapport.html`.
