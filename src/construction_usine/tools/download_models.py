@@ -85,3 +85,31 @@ def dowload_model_hf(
 
 	LOGGER.info("Les modèles qui ")
 	return final_path
+
+
+def download_all_models(
+		models: dict,
+		destination_folder: str,
+		token: Optional[str] = None,
+		force: bool = False) -> dict[str, Path]:
+	r"""Télécharge une liste de modèles depuis huggingface.
+
+	Args:
+		models: la liste des modèles à télécharger sous la forme : \
+		 {"nom" : {url : "URL", "name" :"name"}}
+		destination_folder: Dossier dans lequel sauvegarder les poids.
+		Il est créé s'il n'existe pas.
+		token: Jeton d'accès HF, nécessaire pour un dépôt privé.
+		force: Si True, remplace le fichier local s'il existe déjà.
+	"""
+	models_path = {}
+
+	for key in models.keys():
+		models_path[models[key]["name"]] = dowload_model_hf(
+			url=models[key]["url"],
+			destination_folder=destination_folder,
+			token=token,
+			force=force,
+		)
+
+	return models_path
