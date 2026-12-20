@@ -23,3 +23,8 @@ App:
 
     neu_ratios: *defaults_ratios
     skab_ratios: *defaults_ratios
+
+  models_url_hf:
+    yolov8:
+      name: "yolov8"
+      url: "https://huggingface.co/<user>/<repo>/resolve/<rev>/<fichier>"
