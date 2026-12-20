@@ -4,7 +4,7 @@ __generated_with = "0.25.2"
 app = marimo.App()
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _():
     import marimo as mo
     import logging
@@ -48,7 +48,7 @@ def _(mo):
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(mo):
     import construction_usine.tools.environment as environment
 
@@ -75,14 +75,14 @@ def _(mo):
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(mo):
     first_button = mo.ui.run_button(label="Afficher Neu-dataset")
     first_button
     return (first_button,)
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(first_button):
     from construction_usine.data_loader.data_controller import load_neu_dataset
     import construction_usine.data_loader.analysis as analysis
@@ -103,13 +103,16 @@ def _(mo):
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(analysis, config, first_button):
     from pathlib import Path
 
     if first_button.value:
         analysis.plot_hist_classes_neu(
-            Path(config["local_paths"]["interim_dir"]) / "NEU-DET" / "annotations.json")
+            Path(config["local_paths"]["interim_dir"])
+            / "NEU-DET"
+            / "annotations.json"
+        )
     return
 
 
@@ -129,7 +132,7 @@ def _(mo):
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(loaders, mo):
     mo.stop(loaders is None, "Lancer le chargement du dataset")
 
@@ -149,14 +152,14 @@ def _(mo):
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(mo):
     second_button = mo.ui.run_button(label="Créer le rapport sur les classes")
     second_button
     return (second_button,)
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(classes, loaders, second_button):
     from construction_usine.data_loader.analysis import report_class_balance, count_classes, splits_from_loaders
 
@@ -183,7 +186,7 @@ def _(mo):
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(mo):
     from construction_usine.data_loader.data_controller import load_skab_dataset
 
@@ -193,14 +196,14 @@ def _(mo):
     return multiselect, train_skab_df
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(mo, multiselect):
     mo.hstack(
         [multiselect, mo.md("Séléctionner les colonnes a affiché. Par défaut : Accelerometer1RMS")])
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(analysis, multiselect, train_skab_df):
     if multiselect.value:
         analysis.plot_skab(train_skab_df, multiselect.value)
