@@ -249,11 +249,6 @@ def _(mo):
     return
 
 
-@app.cell(hide_code=True)
-def _(mo):
-    from construction_usine.data_loader.data_controller import load_skab_dataset
-
-    train_skab_df, cols = load_skab_dataset()
 @app.cell
 def _(load_skab_dataset, mo):
     df_anomaly_free, cols = load_skab_dataset()
@@ -270,11 +265,11 @@ def _(mo, multiselect):
 
 
 @app.cell(hide_code=True)
-def _(analysis, multiselect, train_skab_df):
+def _(analysis, df_anomaly_free, multiselect):
     if multiselect.value:
-        analysis.plot_skab(train_skab_df, multiselect.value)
+        analysis.plot_skab(df_anomaly_free, multiselect.value)
     else:
-        analysis.plot_skab(train_skab_df, ["Accelerometer1RMS"])
+        analysis.plot_skab(df_anomaly_free, ["Accelerometer1RMS"])
     return
 
 
