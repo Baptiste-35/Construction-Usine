@@ -1,5 +1,7 @@
 """Préparation et chargement du dataset NEU-DET pour PyTorch.
 
+En plus de fournir des méthodes pour charger le dataset complet, la pipeline fournit aussi
+des méthodes pour déséquilibrer le dataset.
 Pipeline :
     1. Parsing des annotations XML (format Pascal VOC) -> ``/interim/annotations.json``
     2. Découpage stratifié train / validation / test -> ``/processed/{split}.json``
@@ -19,116 +21,20 @@ import logging
 import random
 import xml.etree.ElementTree as xmlET
 from collections import Counter, defaultdict
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import torch
-from PIL import Image
-from torch.utils.data import DataLoader, Dataset
-from torchvision import tv_tensors
-from torchvision.transforms import v2
+from torch.utils.data import DataLoader
 
+from construction_usine.data_loader.objects.DataSampler import Sampler
+from construction_usine.data_loader.objects.NEUDETDataset import NEUDETDataset, get_transforms
 from construction_usine.tools.config import ROOT, ConfigController
 
 SPLITS = ("train", "val", "test")
 HANDLER = dict[str, Any]
 # Init logger
 LOGGER = logging.getLogger(__name__)
-
-
-def get_transforms(train: bool = False) -> v2.Compose:
-    """Transformateur d'images pour data augmentation.
-
-    Construit la chaîne de transformations pour un découpage
-    plus équilibré avec de la data augmentation.
-
-    Args:
-        train: Si ``True``, ajoute des augmentations (flips horizontaux et verticaux).
-            Les boîtes englobantes sont transformées en même temps que l'image.
-
-    Returns:
-        Une transformation ``torchvision.transforms.v2`` applicable à ``(image, target)``.
-
-    """
-    steps: list[Callable] = [v2.ToImage()]
-    if train:
-        steps += [v2.RandomHorizontalFlip(0.5), v2.RandomVerticalFlip(0.5)]
-    steps += [v2.ToDtype(torch.float32, scale=True), v2.SanitizeBoundingBoxes()]
-    return v2.Compose(steps)
-
-
-class NEUDETDataset(Dataset):
-    """Dataset de détection de défauts NEU-DET au format torchvision.
-
-    Chaque élément est un tuple ``(image, target)`` où ``target`` est un dictionnaire
-    contenant ``boxes`` (``BoundingBoxes`` au format XYXY), ``labels`` (indices à partir
-    de 1, l'indice 0 étant réservé au fond), ``image_id``, ``area`` et ``iscrowd``.
-
-    Attributes:
-        records: Enregistrements du découpage courant.
-        classes: Noms des classes (l'indice 0 de ``class_to_idx`` est le fond).
-        class_to_idx: Mapping ``nom_de_classe -> indice``.
-    """
-
-    def __init__(
-        self,
-        records: list[dict],
-        classes: list[str],
-        dataset_dir: Path,
-        transforms: Callable | None = None,
-        to_rgb: bool = True,
-    ) -> None:
-        """Initialise le dataset.
-
-        Args:
-            records: Enregistrements d'un découpage (train, val ou test).
-            classes: Liste ordonnée des noms de classes.
-            dataset_dir: Racine du dataset, pour résoudre les chemins d'images.
-            transforms: Transformation appliquée à ``(image, target)`` (torchvision v2).
-                Par défaut : conversion en tenseur float32 normalisé dans [0, 1].
-            to_rgb: Si ``True``, convertit les images en niveaux de gris vers 3 canaux
-                (requis par la plupart des modèles pré-entraînés).
-        """
-        self.records = records
-        self.classes = classes
-        self.class_to_idx = {name: i + 1 for i, name in enumerate(classes)}
-        self.dataset_dir = Path(dataset_dir)
-        self.to_rgb = to_rgb
-        self.transforms = transforms or get_transforms(train=False)
-
-    def __len__(self) -> int:
-        """Retourne le nombre d'images du découpage."""
-        return len(self.records)
-
-    def __getitem__(self, index: int) -> tuple[torch.Tensor, dict]:
-        """Charge une image et sa cible.
-
-        Args:
-            index: Indice de l'image.
-
-        Returns:
-            Un tuple ``(image, target)``.
-        """
-        record = self.records[index]
-
-        image = Image.open(self.dataset_dir / record["image_path"])
-        image = image.convert("RGB" if self.to_rgb else "L")
-
-        boxes = torch.tensor(record["boxes"], dtype=torch.float32).reshape(-1, 4)
-        labels = torch.tensor([self.class_to_idx[name] for name in record["labels"]], dtype=torch.int64)
-
-        target = {
-            "boxes": tv_tensors.BoundingBoxes(boxes, format="XYXY", canvas_size=(record["height"], record["width"])),
-            "labels": labels,
-            "image_id": index,
-            "area": (boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1]),
-            "iscrowd": torch.zeros(len(labels), dtype=torch.int64),
-        }
-
-        image = tv_tensors.Image(image)
-        return self.transforms(image, target)
-
 
 class NEUDETController:
     """Classe de contrôle pour le jeu de données Neu-DET.
@@ -146,6 +52,7 @@ class NEUDETController:
             "dataset_dir": ROOT / cfg["local_paths"]["raw_dir"] / "NEU-DET",
             "interim_dir": ROOT / cfg["local_paths"]["interim_dir"] / "NEU-DET",
             "processed_dir": ROOT / cfg["local_paths"]["processed_dir"] / "NEU-DET",
+            "test_dir": ROOT / cfg["local_paths"]["processed_dir"] / "NEU-DET-imabalanced",
             "seed": cfg["App"]["datasets"]["seed"],
             "ratios": cfg["App"]["datasets"]["neu_ratios"],
         }
@@ -198,7 +105,7 @@ class NEUDETController:
         # Crée le chemin complet vers l'image (supposition que l'image existe)
         file_path = self.config_handler["dataset_dir"] / "IMAGES" / (filename.split(".")[0] + ".jpg")
 
-        # Vérification réel de la précense de l'image dans les dossiers
+        # Vérification réelle de la presence de l'image dans les dossiers
         if not file_path.exists():
             raise FileNotFoundError(f"Image introuvable pour l'annotation {xml_path.name}, chemin donnée : {image_id}")
 
@@ -311,6 +218,7 @@ class NEUDETController:
 
     def prepare_dataset(
         self,
+            *,
         force: bool = False,
     ) -> tuple[dict[str, list[dict]], list[str]]:
         """Exécute (ou recharge) le prétraitement complet du dataset.
@@ -331,20 +239,21 @@ class NEUDETController:
             return self.make_splits()
 
         records = self.build_interim()
-        classes = sorted({label for r in records for label in r["labels"]})
+        classes = list(sorted({label for r in records for label in r["labels"]}))
 
         splits = self.split_records(records)
-        self.save_processed(splits, classes, self.config_handler["processed_dir"])
+
         return splits, classes
 
     # Étape 4 : DataLoaders
     def get_dataloaders(
         self,
+            *,
         batch_size: int = 16,
         num_workers: int = 2,
         to_rgb: bool = True,
         force: bool = False,
-    ) -> dict[str, DataLoader]:
+    ) -> list[dict[str, DataLoader[Any]]]:
         """Prépare le dataset et retourne un ``DataLoader`` par découpage.
 
         Args:
@@ -357,8 +266,33 @@ class NEUDETController:
             Un dictionnaire ``{"train": DataLoader, "val": DataLoader, "test": DataLoader}``.
             Les noms de classes sont accessibles via ``loaders["train"].dataset.classes``.
         """
-        splits, classes = self.prepare_dataset(force)
+        splits, classes = self.prepare_dataset(force=force)
+        self.save_processed(splits, classes, self.config_handler["processed_dir"])
 
+        return self.to_neu_dataloader(splits, classes, to_rgb=to_rgb, batch_size=batch_size,
+                                      num_workers=num_workers)
+
+    def to_neu_dataloader(
+            self,
+            splits: dict[str, list[dict]],
+            classes: list[str],
+            *,
+            batch_size: int = 16,
+            num_workers: int = 2,
+            to_rgb: bool = True,
+    ) -> list[dict[str, DataLoader]]:
+        """Dernière étape : convertis les splits JSON en datalodaer torch.
+
+        Args:
+            splits (dict[str, list[dict]]) : les splits train, test, val en format JSON
+            classes (list[str]) : les classes du dataset
+            batch_size (int) : taille des batches en nombre d'images. Defaults to 16.
+            num_workers (int) : nombre de processus. Defaults to 2.
+            to_rgb (bool) : Conversion en RGB. Defaults to ``True``.
+
+        Returns:
+            Les 3 dataloaders qui correspondent aux splits.
+        """
         generator = torch.Generator().manual_seed(self.config_handler["seed"])
         loaders = {}
         for name in SPLITS:
@@ -394,7 +328,7 @@ class NEUDETController:
         classes = json.loads((self.config_handler["processed_dir"] / "classes.json").read_text(encoding="utf-8"))
         return splits, classes
 
-    def get_neu_dataloader(
+    def get_neu_dataloaders(
         self, batch_size: int = 8, num_workers: int = 0, to_rgb: bool = True
     ) -> dict[str, DataLoader]:
         """Renvoie les dataloader pour NEU-DET.
@@ -402,14 +336,15 @@ class NEUDETController:
         Applique la pipeline complète de configuration et création des dataloaders.
         Ceux-ci sont sauvegardés sous processed.
 
-
-        :param batch_size:
-        :param num_workers:
-        :param to_rgb:
-        :return:
+        Args:
+           batch_size (int) : taille des batches en nombre d'images. Defaults to 16.
+            num_workers (int) : nombre de processus. Defaults to 2.
+            to_rgb (bool) : Conversion en RGB. Defaults to ``True``.
+        Returns:
+            Renvoie les loaders classiques.
         """
-        loaders = self.get_dataloaders(batch_size, num_workers, to_rgb)
-
+        loaders = self.get_dataloaders(batch_size=batch_size, num_workers=num_workers,
+                                       to_rgb=to_rgb)
         LOGGER.info(
             "Démarrage à froid NEU-DET : "
             + ", ".join(f"{n_image}={len(loader.dataset)} images" for n_image, loader in loaders.items())
@@ -423,6 +358,50 @@ class NEUDETController:
         LOGGER.info(log_str)
 
         return loaders
+
+    def get_imbalanced_dataloaders(
+            self,
+            *,
+            sampler: Sampler | None = None,
+            batch_size: int = 16,
+            num_workers: int = 2,
+            to_rgb: bool = True,
+    ):
+        """Créer un déséquilibre suivant les ratios données en entrées.
+
+        La fonction va créer un déséquilibre selon les ratios données en entrée.
+        Seul le split train sera affecté par le changement.
+
+        Exemples:
+            Sur une seule classe : fera en sorte que cette classe pèse 10% du total de train
+            >>> class_fractions = {"crazing" : 0.1}
+
+            Sur plusieurs classes, on va appliquer les ratios.
+            >>> class_fractions = {"crazing" : 0.1, "pitted_surface" : 0.25}
+
+        Args:
+            sampler (Sampler | None) : le type de sampler a utilisé
+            batch_size (int) : taille des batches en nombre d'images. Defaults to 16.
+            num_workers (int) : nombre de processus. Defaults to 2.
+            to_rgb (bool) : Conversion en RGB. Defaults to ``True``.
+
+        Returns:
+            Les 3 dataloaders qui correspondent aux splits.
+        """
+        splits, classes = self.make_splits()
+
+        if sampler is not None:
+            splits["train"] = sampler(splits["train"])
+            self.save_processed(splits, classes, self.config_handler["test_dir"])
+
+        loaders = self.to_neu_dataloader(
+            splits,
+            classes,
+            to_rgb=to_rgb,
+            batch_size=batch_size,
+            num_workers=num_workers,
+        )
+        return loaders, classes
 
     @staticmethod
     def save_processed(splits: dict[str, list[dict]], classes: list[str], processed_dir: Path) -> None:

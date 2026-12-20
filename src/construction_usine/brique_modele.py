@@ -68,7 +68,7 @@ def _(tp):
     # Chargement et découpage des données. Exemple pour les images NEU (voir outils/tp_utils.py) :
     # (images_train, y_train, images_val, y_val, images_test, y_test,
     #  noms) = tp.charger_neu(n_train_par_classe=30, n_val_par_classe=20, n_test_par_classe=100)
-    dossier_donnees = tp.DONNEES
+    # dossier_donnees = tp.DONNEES
     return
 
 
