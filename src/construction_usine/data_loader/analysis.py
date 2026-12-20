@@ -13,6 +13,7 @@ from torch.utils.data import DataLoader
 # Init logger
 LOGGER = logging.getLogger(__name__)
 
+
 def plot_neudet_samples_with_boxes(loader: DataLoader, n: int = 8, ncols: int = 4) -> None:
     """Affiche n images du premier lot avec leurs boîtes englobantes.
 
@@ -143,7 +144,7 @@ def report_class_balance(
 
 
 def plot_skab(skab_dataframe: pd.DataFrame, columns_to_display: list[str]):
-    r"""Créer le graphique qui affiche les différentes données de SKAB (série temporelle)
+    r"""Créer le graphique qui affiche les différentes données de SKAB (série temporelle).
 
     Args:
         skab_dataframe (pd.DataFrame) : le dataframe SKABa visualisé
@@ -168,10 +169,18 @@ def plot_skab(skab_dataframe: pd.DataFrame, columns_to_display: list[str]):
 
 
 def plot_hist_classes_neu(neu_interim_json_path: str | Path) -> None:
+    """Affiche l'histogramme de répartitions des classes d'images dans le dataset donnée.
+
+    Args:
+        neu_interim_json_path (str|Path) : chemin vers le fichier JSON a consulté
+
+    Returns:
+        None
+    """
     if not Path(neu_interim_json_path).exists():
         raise FileNotFoundError("Le fichier spécifié est introuvable")
 
-    with open(neu_interim_json_path, "r") as f:
+    with open(neu_interim_json_path) as f:
         sns.set_theme()
 
         neu_interim_json = json.load(f)
@@ -180,17 +189,16 @@ def plot_hist_classes_neu(neu_interim_json_path: str | Path) -> None:
 
         result = Counter(types_in_images)
 
-        data = {
-            "Classes": result.keys(),
-            "Quantités": result.values()
-        }
+        data = {"Classes": result.keys(), "Quantités": result.values()}
         df = pd.DataFrame(data)
 
         fig, ax = plt.subplots(1, 1, figsize=(9, 6))
-        sns.barplot(x='Classes', y='Quantités', data=df, palette='Set2', hue='Classes',
+        sns.barplot(x="Classes", y="Quantités", data=df, palette="Set2", hue="Classes",
                     legend=False)
-        ax.axhline(y=sum(data["Quantités"]) / len(data["Quantités"]), color="red", linestyle="--",
-                   linewidth=2, label="Moyenne")
+        ax.axhline(
+            y=sum(data["Quantités"]) / len(data["Quantités"]), color="red", linestyle="--",
+            linewidth=2, label="Moyenne"
+        )
         ax.legend()
 
         plt.title("Répartition des classes dans le dataset (sans splits)")

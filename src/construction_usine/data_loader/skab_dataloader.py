@@ -9,8 +9,11 @@ from construction_usine.tools.config import ROOT, ConfigController
 
 
 class SKABController:
-    """Fournit les fonctions nécéssaire au chargement de plusieurs fichiers CSV,
-    leurs fusions et conversions en tableau numpy.
+    """Fournit les fonctions nécéssaire au chargement de plusieurs fichiers CSV.
+
+    Fonctions :
+        – fusions de CSV
+        — conversion en numpy
     """
 
     def __init__(self, config: ConfigController | None = None):
