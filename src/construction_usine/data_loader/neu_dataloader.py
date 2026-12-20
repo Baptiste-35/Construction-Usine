@@ -36,7 +36,6 @@ HANDLER = dict[str, Any]
 # Init logger
 LOGGER = logging.getLogger(__name__)
 
-
 class NEUDETController:
     """Classe de contrôle pour le jeu de données Neu-DET.
 
@@ -337,14 +336,15 @@ class NEUDETController:
         Applique la pipeline complète de configuration et création des dataloaders.
         Ceux-ci sont sauvegardés sous processed.
 
-
-        :param batch_size:
-        :param num_workers:
-        :param to_rgb:
-        :return:
+        Args:
+           batch_size (int) : taille des batches en nombre d'images. Defaults to 16.
+            num_workers (int) : nombre de processus. Defaults to 2.
+            to_rgb (bool) : Conversion en RGB. Defaults to ``True``.
+        Returns:
+            Renvoie les loaders classiques.
         """
-        loaders = self.get_dataloaders(batch_size, num_workers, to_rgb)
-
+        loaders = self.get_dataloaders(batch_size=batch_size, num_workers=num_workers,
+                                       to_rgb=to_rgb)
         LOGGER.info(
             "Démarrage à froid NEU-DET : "
             + ", ".join(f"{n_image}={len(loader.dataset)} images" for n_image, loader in loaders.items())

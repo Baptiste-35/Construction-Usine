@@ -2,9 +2,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 import torch
-import torchvision.transforms as tv_tensors
 from PIL import Image
 from torch.utils.data import Dataset
+from torchvision import tv_tensors
 from torchvision.transforms import v2
 
 

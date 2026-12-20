@@ -139,7 +139,6 @@ def load_imbalanced_neu(
     """
     controller = NEUDETController()
 
-    print(sampler)
     loaders, classes = controller.get_imbalanced_dataloaders(
         sampler=sampler,
         batch_size=batch_size,
