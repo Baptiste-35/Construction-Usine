@@ -33,7 +33,6 @@ Le projet est présenté sous forme d'un rapport interactif Marimo couvrant la d
 - Marimo
 - `pytest`
 
-**Besoin d'installer `uv` ?** Voir le [guide d'installation officiel](https://docs.astral.sh/uv/getting-started/installation/).
 
 ## Lancer le projet
 Toutes les commandes ci-dessous s'exécutent depuis la **racine du projet**, sauf mention contraire.
