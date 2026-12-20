@@ -6,6 +6,7 @@ local_paths:
   raw_dir: "data/raw"
   processed_dir: "data/processed"
   interim_dir: "data/interim"
+  models_dir: "models"
 
 App:
   name: "Usine 4.0"

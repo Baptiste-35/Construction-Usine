@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.25.1"
+__generated_with = "0.25.2"
 app = marimo.App(
     width="medium",
     app_title="TD 2 - Détection et segmentation",
@@ -449,8 +449,8 @@ def _(images_val, mo, seuil_coco, time, tp):
         _ms = (time.perf_counter() - _t) * 1000
         _noms = [yolo_coco.names[int(c)] for c in _r.boxes.cls]
         _vus.update(_noms)
-        _imgs.append(tp.dessiner_boites(tp.Image.open(_p), _r.boxes.xyxy.numpy(), _r.boxes.cls.numpy().astype(int),
-                                        list(yolo_coco.names.values()), _r.boxes.conf.numpy()))
+        _imgs.append(tp.dessiner_boites(tp.Image.open(_p), _r.boxes.xyxy.cpu().numpy(), _r.boxes.cls.cpu().numpy().astype(int),
+                                        list(yolo_coco.names.values()), _r.boxes.conf.cpu().numpy()))
         _titres.append(f"{len(_noms)} boîtes, {_ms:.0f} ms")
     mo.vstack([tp.grille(_imgs, _titres, n_col=3, taille=3.4),
                mo.md("Classes COCO détectées : " + ", ".join(sorted(_vus)) if _vus else "Aucune détection.")])
@@ -496,7 +496,7 @@ def _(images_val, mo, nms, ok_todo2, seuil_nms, tp, yolo_coco):
     tp.bloquer_si(not ok_todo2, mo, "Terminez le TODO 2 pour voir votre NMS à l'œuvre.")
     _p = images_val[1]
     _r = yolo_coco.predict(str(_p), conf=0.05, iou=0.99, imgsz=416, classes=[0], verbose=False)[0]
-    _b, _s = _r.boxes.xyxy.numpy(), _r.boxes.conf.numpy()
+    _b, _s = _r.boxes.xyxy.cpu().numpy(), _r.boxes.conf.cpu().numpy()
     _k = nms(_b, _s, seuil_nms.value)
     _avant = tp.dessiner_boites(tp.Image.open(_p), _b, epaisseur=1)
     _apres = tp.dessiner_boites(tp.Image.open(_p), _b[_k], scores=_s[_k], epaisseur=3)
@@ -1160,8 +1160,8 @@ def _(bouton_seg, images_val, mo, modele_fourni, np, time, torch, tp):
         # l'image PIL, qui est en RGB. Avec le tableau `_rgb`, le rouge et le bleu seraient inversés.
         _t = time.perf_counter()
         _r = modele_fourni.predict(_pil, conf=0.3, imgsz=416, classes=[tp.PPE_CLASSES.index("Person")], verbose=False)[0]
-        _boites = _r.boxes.xyxy.numpy()
-        _masques = _sam(_pil, bboxes=_boites.tolist(), verbose=False)[0].masks.data.numpy() if len(_boites) else np.zeros((0, *_rgb.shape[:2]))
+        _boites = _r.boxes.xyxy.cpu().numpy()
+        _masques = _sam(_pil, bboxes=_boites.tolist(), verbose=False)[0].masks.data.cpu().numpy() if len(_boites) else np.zeros((0, *_rgb.shape[:2]))
         _t_sam = (time.perf_counter() - _t) * 1000
         _annotees = int((tp.lire_annotations(_p)[1] == tp.PPE_CLASSES.index("Person")).sum())
         _inst = np.zeros(_rgb.shape[:2])
@@ -1219,13 +1219,13 @@ def _(Image, app_conf, app_fichier, app_iou, mo, modele_fourni, tp):
     # Image PIL (RGB), et non tableau NumPy : Ultralytics lirait un tableau comme une image BGR.
     _img = Image.open(_io.BytesIO(app_fichier.contents())).convert("RGB")
     _r = modele_fourni.predict(_img, conf=app_conf.value, iou=app_iou.value, imgsz=416, verbose=False)[0]
-    _cls = _r.boxes.cls.numpy().astype(int)
+    _cls = _r.boxes.cls.cpu().numpy().astype(int)
     _resume = ", ".join(f"{tp.PPE_CLASSES[c]} x{int((_cls == c).sum())}" for c in sorted(set(_cls))) or "rien"
     _alerte = "no_helmet" in [tp.PPE_CLASSES[c] for c in _cls]
     mo.vstack([
         mo.callout(mo.md("**Alerte : personne sans casque détectée.**" if _alerte else "Pas d'alerte casque."),
                    kind="danger" if _alerte else "success"),
-        tp.dessiner_boites(_img, _r.boxes.xyxy.numpy(), _cls, tp.PPE_CLASSES, _r.boxes.conf.numpy()),
+        tp.dessiner_boites(_img, _r.boxes.xyxy.cpu().numpy(), _cls, tp.PPE_CLASSES, _r.boxes.conf.cpu().numpy()),
         mo.md(f"Détections : {_resume}"),
     ])
     return
