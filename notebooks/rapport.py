@@ -1,14 +1,46 @@
 import marimo
 
 __generated_with = "0.25.2"
-app = marimo.App()
+app = marimo.App(width="medium", auto_download=["html"])
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _():
     import marimo as mo
     import logging
     from construction_usine.tools.config import ConfigController, ROOT
+    from construction_usine.tools.environment import set_seed
+    from construction_usine.maintenance_pompe.pompe_baselines import (
+        rechercher_hyperparams_baseline,
+        scorer_if,
+        scorer_pca,
+    )
+    from construction_usine.maintenance_pompe.pompe_deep_learning import (
+        entrainer_ae,
+        predire_erreurs_ae,
+        rechercher_hyperparams_dl,
+    )
+    from construction_usine.maintenance_pompe.pompe_utils import (
+        calculer_bilan_detection,
+        preparer_protocole_a,
+        preparer_protocole_b,
+        evaluer_scores,
+    )
+    from construction_usine.maintenance_pompe.pompe_tracer_graphique import (
+        tracer_comparaison_baselines_val,
+        tracer_comparaison_dl_val,
+        tracer_comparaison_test,
+        tracer_diagnostic,
+    )
+
+    from construction_usine.maintenance_pompe.pompe_evaluation_test import (
+        construire_tableau_moyennes_test,
+        evaluer_groupe_test,
+    )
+
+    from construction_usine.data_loader.data_controller import load_skab_dataset
+    from construction_usine.data_loader.skab_dataloader import SKABController
+    from construction_usine.data_loader.analysis import plot_skab
 
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s | %(levelname)s | %(filename)s | %(message)s", datefmt="%H:%M:%S"
@@ -16,8 +48,37 @@ def _():
 
     LOGGER = logging.getLogger("Marimo")
 
+    # Initilisation des fichiers de configuration
     config = ConfigController.get_config(ROOT / "configs" / "default.yaml").cfg
-    return (mo,)
+
+    # Fixe la seed
+    set_seed()
+
+    PROTO_A = "Protocole A (anomaly-free)"
+    PROTO_B = "Protocole B (début 400s)"
+    return (
+        PROTO_A,
+        PROTO_B,
+        SKABController,
+        calculer_bilan_detection,
+        construire_tableau_moyennes_test,
+        entrainer_ae,
+        evaluer_groupe_test,
+        evaluer_scores,
+        load_skab_dataset,
+        mo,
+        predire_erreurs_ae,
+        preparer_protocole_a,
+        preparer_protocole_b,
+        rechercher_hyperparams_baseline,
+        rechercher_hyperparams_dl,
+        scorer_if,
+        scorer_pca,
+        tracer_comparaison_baselines_val,
+        tracer_comparaison_dl_val,
+        tracer_comparaison_test,
+        tracer_diagnostic,
+    )
 
 
 @app.cell(hide_code=True)
@@ -27,28 +88,30 @@ def _(mo):
 
     ## Sommaire
 
-    1. Vérification de la configuration
-    2. Visualisation des datasets
-        1. Neu-DET
-        2. SKAB
-    3. Reconnaître les défauts
-       1. Baseline
-       2. Modèle de deep learning YOLO
-       3. Comparaisons de modèles et fiche de décision
-    4. Apprendre les défauts rares
-       1. Baseline
-       2. Modèle de deep learning
-       3. Comparaisons de modèles et fiche de décision
-    5. Séries temporelles
-       1. Baseline
-       2. Modèle de deep learning
-       3. Comparaisons de modèles et fiche de décision
-    6. Conclusion
+    1. [Vérification de l'installation](#1-verification-de-linstallation)
+    2. [Observation des données](#2-observation-des-donnees)
+        - 2.1. [NEU-DET dataset](#21-neu-det-dataset)
+        - 2.2. [SKAB dataset](#22-skab-dataset)
+    3. [Reconnaître les défauts (NEU-DET)](#3-reconnaitre-les-defauts-neu-det)
+       - 3.1. [Baseline](#31-baseline)
+       - 3.2. [Modèle de deep learning : YOLOv8n et MobileSAM](#32-modele-de-deep-learning-yolov8n-et-mobilesam)
+       - 3.3. [Comparaisons de modèles et fiche de décision](#33-comparaisons-de-modeles-et-fiche-de-decision)
+    4. [Apprendre les défauts rares](#4apprendre-les-defauts-rares)
+       - 4.1. [Baseline](#41-baseline)
+       - 4.2. [Modèle de deep learning](#42-modele-de-deep-learning)
+       - 4.3. [Comparaisons de modèles et fiche de décision](#43-comparaisons-de-modeles-et-fiche-de-decision)
+    5. [Séries temporelles - Maintenance des pompes](#5-series-temporelles-maintenance-des-pompes)
+       - 5.1. [Objectif et présentation des données SKAB](#51-objectif-et-presentation-des-donnees-skab)
+       - 5.2. [La baseline classique : PCA et Isolation Forest](#52-la-baseline-classique-pca-et-isolation-forest)
+       - 5.3. [L'approche par Deep Learning (Autoencodeur Convolutif 1D)](#53-lapproche-par-deep-learning-autoencodeur-convolutif-1d)
+       - 5.4. [Résultats et analyse](#54-resultats-et-analyse)
+       - 5.5. [Fiche de décision](#55-fiche-de-decision)
+    6. [Conclusion](#6conclusion)
     """)
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(mo):
     import construction_usine.tools.environment as environment
 
@@ -57,7 +120,7 @@ def _(mo):
 
     mo.vstack(
         [
-            mo.md("## Vérification de l'installation"),
+            mo.md("## 1. Vérification de l'installation"),
             mo.callout(mo.md(f"- Matériel utilisé : **{DEVICE}**\n- {info}"), kind="info"),
         ]
     )
@@ -67,8 +130,8 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    ## Observation des données
-    ### NEU-DET dataset
+    ## 2. Observation des données
+    ### 2.1. NEU-DET dataset
 
     Le dataset Neu-DET est composoé de pairs d'images au format jpg et d'annotations XML qui représentent les boîtes YOLO à prédire ainsi que leurs classes.
     """)
@@ -156,7 +219,7 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    ## SKAB
+    ### 2.2. SKAB dataset
 
     Le dataset SKAB est une série temporelle avec n features (valeurs de capteurs a l'instant t) et une feature "anomalie".
     """)
@@ -164,13 +227,11 @@ def _(mo):
 
 
 @app.cell
-def _(mo):
-    from construction_usine.data_loader.data_controller import load_skab_dataset
-
-    train_skab_df, cols = load_skab_dataset()
+def _(load_skab_dataset, mo):
+    df_anomaly_free, cols = load_skab_dataset()
 
     multiselect = mo.ui.multiselect(options=cols)
-    return multiselect, train_skab_df
+    return cols, df_anomaly_free, multiselect
 
 
 @app.cell
@@ -180,9 +241,9 @@ def _(mo, multiselect):
 
 
 @app.cell
-def _(analysis, multiselect, train_skab_df):
+def _(analysis, df_anomaly_free, multiselect):
     if multiselect.value:
-        analysis.plot_skab(train_skab_df, multiselect.value)
+        analysis.plot_skab(df_anomaly_free, multiselect.value)
     return
 
 
@@ -213,7 +274,7 @@ def _(mo):
 
 
 @app.cell
-def _(mo):
+def _():
     import json
     import matplotlib.pyplot as plt
     from construction_usine.detection.yolo_sam_pipeline import (
@@ -334,9 +395,9 @@ def _(
     bilan_yolo_neu,
     bouton_yolo_sam,
     charger_modele_neu,
+    evaluer_yolo_plus_sam,
     mo,
     plt,
-    evaluer_yolo_plus_sam,
 ):
     if bouton_yolo_sam.value and bilan_yolo_neu is not None:
         _seuil_sam = bilan_yolo_neu["seuils"].get("seuil_cout_min", 0.30)
@@ -376,6 +437,7 @@ def _(
     _sortie_sam
     return
 
+
 @app.cell
 def _(
     bilan_yolo_neu,
@@ -409,6 +471,7 @@ def _(
     _visuel_test
     return
 
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -427,6 +490,565 @@ def _(mo):
     - Modèle choisi : on retient **YOLOv8n seul** avec le seuil optimisé sur le coût (`5 * FN + 1 * FP`), ce qui permet de limiter les défauts non détectés.
     - Pourquoi ce choix : contrairement à une classification globale, YOLO localise chaque défaut sur l'image. Il obtient de bons scores sur la validation pour les défauts nets (`patches` : 0,943, `scratches` : 0,862) tout en restant léger (6,5 Mo) et rapide même sans GPU (~155 FPS sur CPU, 0,6 ms d'inférence sur GPU RTX PRO 2000). MobileSAM ajoute trop de latence et fonctionne mal sur les textures floues.
     - Limites et améliorations possibles : les classes `crazing` (AP@0.5 = 0,325 sur la validation) et `rolled-in_scale` (0,426 sur la validation) restent moins bien détectées à cause de leurs contours peu marqués. Ajouter plus d'exemples ou utiliser des techniques adaptées aux classes difficiles (section 4) pourrait améliorer ce point.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## 5. Séries temporelles - Maintenance des pompes
+    ### 5.1. Objectif et présentation des données SKAB
+
+    L'objectif est de détecter les anomalies de fonctionnement sur une pompe industrielle à partir de plusieurs capteurs (vibrations, courant, pression, température, tension, débit) afin d'intervenir avant la panne critique.
+
+    **Les données (SKAB) :**
+    - **Source :** Banc d'essai de pompe à eau instrumenté par 8 capteurs mesurés à 1 Hz (1 mesure/seconde), avec des anomalies réelles provoquées et étiquetées (`anomaly` $\in \{0, 1\}$, `changepoint`).
+    - **Structure :** Le jeu est divisé en un enregistrement sain de référence (`anomaly-free`) et trois groupes d'expériences avec pannes : `valve1` (16 fichiers), `valve2` (4 fichiers) et `other` (14 fichiers).
+    - **Découpage et normalisation :**
+      - Les ensembles de validation (25 %) et de test (75 %) sont séparés **par fichiers entiers** sans mélange aléatoire (4/12 fichiers pour `valve1`, 1/3 pour `valve2`, 3/11 pour `other`), et chaque expérience est traitée séquentiellement dans le temps (calibrage sur `[:400]`, évaluation sur `[400:]` en Protocole B).
+      - La normalisation (centrage-réduction) est calculée **uniquement sur les données d'entraînement/calibrage** (`SKABController.make_splits` sur `[:400]` par fichier en Protocole B, ou sur `anomaly-free` en Protocole A) puis appliquée à la suite évaluée (`[400:]`).
+      - Les séries sont découpées en fenêtres glissantes de **32 secondes**.
+
+    Nous allons regarder deux protocoles d'entrainements:
+    - **Protocole A :** entraîner sur un enregistrement séparé, sans aucune anomalie (anomaly-free).
+    - **Protocole B :** entraîner sur les 400 premières secondes de chaque expérience, avant que l'anomalie ne soit provoquée, et tester sur la suite.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(
+    PROTO_A,
+    PROTO_B,
+    SKABController,
+    cols,
+    df_anomaly_free,
+    mo,
+    preparer_protocole_a,
+    preparer_protocole_b,
+):
+    # Chargement de anomaly-free (Protocole A)
+    # df_anomaly_free, cols = load_skab_dataset()
+
+    # Répertorie tous les groupes d'expériences (valve1, valve2, other)
+    skab_ctrl = SKABController()
+    entries = skab_ctrl.list_all_entries(skab_ctrl.config_handler["dataset_dir"])
+
+    # Chargement des fichiers de valve1, valve2, other
+    df_valve1 = [SKABController.load_skab_data(p) for p in sorted(entries["valve1"])]
+    df_valve2 = [SKABController.load_skab_data(p) for p in sorted(entries["valve2"])]
+    df_other  = [SKABController.load_skab_data(p) for p in sorted(entries["other"])]
+
+    # Colonnes capteurs (on retire datetime, anomaly, changepoint)
+    sensor_cols = [c for c in cols if c not in ("datetime", "anomaly", "changepoint")]
+
+    # Découpage strict validation (25%) / test (75%)
+    splits_groupes = {
+        "valve1": {"val": df_valve1[:4], "test": df_valve1[4:]},
+        "valve2": {"val": df_valve2[:1], "test": df_valve2[1:]},
+        "other": {"val": df_other[:3], "test": df_other[3:]},
+    }
+
+    # Protocoles
+    protocoles = [
+        (PROTO_A, lambda dfs: preparer_protocole_a(df_anomaly_free, dfs, sensor_cols)),
+        (PROTO_B, lambda dfs: preparer_protocole_b(dfs, sensor_cols)),
+    ]
+
+    # Etats des cellules marimo
+    get_pompe_res_baseline_val, set_pompe_res_baseline_val = mo.state(None)
+    get_pompe_res_dl_val, set_pompe_res_dl_val = mo.state(None)
+    get_pompe_params_baseline_val, set_pompe_params_baseline_val = mo.state(None)
+    get_pompe_params_dl_val, set_pompe_params_dl_val = mo.state(None)
+
+    print(sensor_cols)
+    return (
+        get_pompe_params_baseline_val,
+        get_pompe_params_dl_val,
+        get_pompe_res_baseline_val,
+        get_pompe_res_dl_val,
+        protocoles,
+        sensor_cols,
+        set_pompe_params_baseline_val,
+        set_pompe_params_dl_val,
+        set_pompe_res_baseline_val,
+        set_pompe_res_dl_val,
+        splits_groupes,
+    )
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### 5.2. La baseline classique : PCA et Isolation Forest
+
+    Avant de déployer un réseau de neurones, nous construisons une référence sans deep learning capable de détecter des comportements atypiques à partir des fenêtres de 32 secondes aplaties ($32 \times 8 = 256$ variables).
+    Nous allons:
+    1. **Comparer deux approches classiques complémentaires :**
+       - **PCA (erreur de reconstruction linéaire) :** apprend les corrélations linéaires dominantes en régime sain et mesure l'erreur quadratique de reconstruction.
+        - **Isolation Forest (partitionnement non linéaire) :** isole les fenêtres atypiques par coupes aléatoires dans l'espace des capteurs.
+    2. **Comparer les deux protocoles d'apprentissage (Protocole A vs Protocole B) :** nous testons si l'entraînement sur le fichier externe `anomaly-free` (Protocole A) généralise aussi bien qu'un calibrage sur les 400 premières secondes de chaque expérience (Protocole B).
+    3. **Explorer les hyperparamètres sur la validation :**
+       - Découpage strict par fichiers entiers : 25 % en **validation** (4 fichiers sur `valve1`, 1 sur `valve2`, 3 sur `other`) et 75 % en **test** (12 fichiers sur `valve1`, 3 sur `valve2`, 11 sur `other`).
+        - Grille testée sur `valve1` (validation) : nombre de composantes `n_components` $\in \{2, 5, 10, 20\}$ pour la PCA et `(n_estimators, max_samples)` $\in \{50, 100, 200\} \times \{128, 256,512\}$ pour l'Isolation Forest.
+    """)
+    return
+
+
+@app.cell
+def _(mo):
+    pompe_baseline_button_val = mo.ui.run_button(label="Lancer PCA et IF sur la validation")
+    pompe_baseline_button_val
+    return (pompe_baseline_button_val,)
+
+
+@app.cell(hide_code=True)
+def _(
+    evaluer_scores,
+    mo,
+    pompe_baseline_button_val,
+    protocoles,
+    rechercher_hyperparams_baseline,
+    scorer_if,
+    scorer_pca,
+    set_pompe_params_baseline_val,
+    set_pompe_res_baseline_val,
+    splits_groupes,
+    tracer_comparaison_baselines_val,
+):
+    mo.stop(
+        not pompe_baseline_button_val.value,
+        mo.callout(
+            mo.md("Cliquez sur le bouton ci-dessus."),
+            kind="warn",
+            title="Validation PCA / IF non lancée.",
+        ),
+    )
+
+    # Réglage des hyperparamètres sur la validation de valve1 
+    historique_val = []
+    meilleurs_params_baseline = {}
+
+    for _proto_nom, _prep_fn in protocoles:
+        _X_tr_v, _X_ev_v, _y_ev_v = _prep_fn(splits_groupes["valve1"]["val"])
+        _hist_p, _meilleurs_p = rechercher_hyperparams_baseline(_X_tr_v, _X_ev_v, _y_ev_v, _proto_nom)
+        historique_val.extend(_hist_p)
+        meilleurs_params_baseline[_proto_nom] = _meilleurs_p
+
+    # Comparaison A vs B et PCA vs IF sur la VALIDATION des 3 groupes
+    resultats_baseline_val = []
+    res_baseline_val_groupes = {}
+
+    for _groupe, _split in splits_groupes.items():
+        res_baseline_val_groupes[_groupe] = {}
+        for _proto_nom, _prep_fn in protocoles:
+            _X_tr_v, _X_ev_v, _y_ev_v = _prep_fn(_split["val"])
+            _n_comp_opt = meilleurs_params_baseline[_proto_nom]["pca"]
+            _n_est_opt, _max_samp_opt = meilleurs_params_baseline[_proto_nom]["if"]
+
+            _m_pca = evaluer_scores(_y_ev_v, scorer_pca(_X_tr_v, _X_ev_v, _n_comp_opt))
+            _m_if = evaluer_scores(_y_ev_v, scorer_if(_X_tr_v, _X_ev_v, _n_est_opt, _max_samp_opt))
+
+            res_baseline_val_groupes[_groupe][_proto_nom] = {"PCA": _m_pca, "IF": _m_if}
+            resultats_baseline_val.append({
+                "Groupe (val)": _groupe,
+                "Protocole": _proto_nom,
+                "Modèle": f"PCA (k={_n_comp_opt})",
+                "AP (val)": _m_pca["AP"],
+                "Meilleur F1 (val)": _m_pca["meilleur_F1"],
+            })
+            resultats_baseline_val.append({
+                "Groupe (val)": _groupe,
+                "Protocole": _proto_nom,
+                "Modèle": f"Isolation Forest (n={_n_est_opt}, ms={_max_samp_opt})",
+                "AP (val)": _m_if["AP"],
+                "Meilleur F1 (val)": _m_if["meilleur_F1"],
+            })
+
+    # Graphique
+    _fig_base = tracer_comparaison_baselines_val(res_baseline_val_groupes)
+
+    set_pompe_res_baseline_val(res_baseline_val_groupes)
+    set_pompe_params_baseline_val(meilleurs_params_baseline)
+
+    mo.vstack([
+        mo.md("**Exploration des hyperparamètres sur `valve1` (Validation)**"),
+        mo.ui.table(historique_val),
+        mo.md("**Comparaison des configurations retenues sur la Validation (`valve1`, `valve2`, `other`)**"),
+        _fig_base,
+        mo.ui.table(resultats_baseline_val),
+    ])
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Nous pouvons observer que le protocole B surpasse le protocole A sur les trois groupes. De plus, le modèle PCA à k=10 semble mieux performer que l'Isolation Forest sauf pour le `valve2`.
+
+    Pour le test, nous garderons le **protocole B** avec **PCA (k=10)** et **Isolation Forest (n=100, ms=256)**.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### 5.3. L'approche par Deep Learning (Autoencodeur Convolutif 1D)
+
+    Les baselines classiques (`PCA` et `Isolation Forest`) aplatissent chaque fenêtre de 32s en un vecteur de 256 valeurs indépendantes et perdent la structure temporelle du signal. Nous testons un **Autoencodeur Convolutif 1D** entraîné uniquement sur les fenêtres saines .
+
+    Nous allons :
+    1. **Tester la taille de l'espace latent (`canaux` $\in \{4, 8, 16\}$) et le nombre d'époques (`epochs` $\in \{15, 30\}$) :**
+       - Avec 8 capteurs sur 32 pas de temps (256 valeurs), deux convolutions de pas 2 réduisent la longueur temporelle à `8` et produisent 2 $\times$ canaux latents (soit 16 $\times$ canaux valeurs au goulot d'étranglement) :
+         - `canaux = 4` -> `64` valeurs latentes (compression $\times$ 4) ;
+         - `canaux = 8` -> `128` valeurs latentes (compression $\times$ 2) ;
+         - `canaux = 16` -> `256` valeurs latentes (compression $\times$ 1) ;
+       - Nous testons 15 et 30 époques (`lr = 1e-3`, `batch_size = 64`)
+    2. **Comparer les Protocoles A et B** sur les 3 groupes (`valve1`, `valve2`, `other`).
+    3. **Comparaison avec la baseline**
+    """)
+    return
+
+
+@app.cell
+def _(mo):
+    ae_button = mo.ui.run_button(label="Lancer l'entrainement de la grille Conv1D")
+    ae_button
+    return (ae_button,)
+
+
+@app.cell(hide_code=True)
+def _(
+    ae_button,
+    entrainer_ae,
+    evaluer_scores,
+    mo,
+    predire_erreurs_ae,
+    protocoles,
+    rechercher_hyperparams_dl,
+    set_pompe_params_dl_val,
+    set_pompe_res_dl_val,
+    splits_groupes,
+    tracer_comparaison_dl_val,
+):
+    mo.stop(
+            not ae_button.value,
+            mo.callout(
+                mo.md("Cliquez sur le bouton ci-dessus."),
+                kind="warn",
+                title="Validation Autoencodeurs non lancée.",
+            ),
+        )
+
+
+
+    # Exploration des hyperparamètres sur la validation de valve1 (Protocoles A et B)
+    historique_dl_val = []
+    meilleurs_params_dl = {}
+
+    for _proto_nom, _prep_fn in protocoles:
+        _X_tr_v, _X_ev_v, _y_ev_v = _prep_fn(splits_groupes["valve1"]["val"])
+        _hist_dl, _meilleurs_dl = rechercher_hyperparams_dl(_X_tr_v, _X_ev_v, _y_ev_v, _proto_nom)
+        historique_dl_val.extend(_hist_dl)
+        meilleurs_params_dl[_proto_nom] = _meilleurs_dl
+
+    # Comparaison sur la validation des 3 groupes
+    res_dl_val_groupes = {}
+    _resultats_dl_val = []
+
+    for _groupe in ["valve1", "valve2", "other"]:
+        res_dl_val_groupes[_groupe] = {}
+        for _proto_nom, _prep_fn in protocoles:
+            _X_tr_v, _X_ev_v, _y_ev_v = _prep_fn(splits_groupes[_groupe]["val"])
+            _c_opt = meilleurs_params_dl[_proto_nom]["canaux"]
+            _ep_opt = meilleurs_params_dl[_proto_nom]["epochs"]
+
+            _ae_g, _pertes_g, _duree_g = entrainer_ae(
+                _X_tr_v, canaux=_c_opt, epochs=_ep_opt, lr=1e-3, batch_size=64, seed=0
+            )
+            _sc_g, _ = predire_erreurs_ae(_ae_g, _X_ev_v)
+            _m_g = evaluer_scores(_y_ev_v, _sc_g)
+
+            res_dl_val_groupes[_groupe][_proto_nom] = _m_g
+            _resultats_dl_val.append({
+                "Groupe (val)": _groupe,
+                "Protocole": _proto_nom,
+                "Config": f"Conv1D (c={_c_opt}, ep={_ep_opt})",
+                "temps d'entrainement (s)": round(_duree_g, 2),
+                "AP (val)": _m_g["AP"],
+                "Meilleur F1 (val)": _m_g["meilleur_F1"],
+            })
+
+    set_pompe_res_dl_val(res_dl_val_groupes)
+    set_pompe_params_dl_val(meilleurs_params_dl)
+
+    # Figure : comparaison globale sur validation (PCA vs IF vs Conv1D)
+    _fig_dl = tracer_comparaison_dl_val(res_baseline_groupes=None, res_dl_groupes=res_dl_val_groupes)
+    mo.vstack([
+        mo.md("**Grille d'hyperparamètres Conv1D sur `valve1` (Validation)**"),
+        mo.ui.table(historique_dl_val),
+        mo.md("**Meilleures configs Conv1D sur la Validation (`valve1`, `valve2`, `other`)**"),
+        _fig_dl,
+        mo.ui.table(_resultats_dl_val),
+    ])
+    return (res_dl_val_groupes,)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    **Graphique de validation avec celle de la baseline côte à côte :**
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(
+    get_pompe_res_baseline_val,
+    get_pompe_res_dl_val,
+    mo,
+    tracer_comparaison_dl_val,
+):
+    _res_baseline = get_pompe_res_baseline_val()
+    _res_dl = get_pompe_res_dl_val()
+
+    if not (_res_baseline and _res_dl):
+        _sortie = mo.callout(
+            mo.md("Veuillez exécuter la ou les cellules correspondantes."),
+            kind="warn",
+            title="Partie Baseline ou Autoencodeur non lancé",
+        )
+    else:
+        _fig_dl = tracer_comparaison_dl_val(
+            res_baseline_groupes=_res_baseline,
+            res_dl_groupes=_res_dl,
+        )
+        _sortie = mo.vstack([_fig_dl])
+
+    _sortie
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Sur la validation de `valve1`, on retient `Conv1D (c=8, ep=15)` en Protocole A (`AP = 0.813`) et `Conv1D (c=16, ep=30)` en Protocole B (`AP = 0.935`, `F1 = 0.856`).
+
+    En Protocole B, `Conv1D (c=16, ep=30)` bat l'Isolation Forest sur `valve1` et `other`, reste très proche de la PCA (`~0.01–0.02` d'écart sur une seule graine) et passe derrière sur `valve2` (`0.700` d'AP).
+
+    On garde donc `Conv1D (canaux=16, epochs=30, lr=1e-3, batch_size=64)` sous Protocole B pour le test (entraînement rapide, `< 1 s` par groupe), en notant la limite d'une graine unique et du mélange normalisation/entraînement entre A et B.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### 5.4. Résultats et analyse
+    """)
+    return
+
+
+@app.cell
+def _(mo):
+    pompe_test_button = mo.ui.run_button(label="Entraîner et évaluer les 3 modèles (test)")
+    pompe_test_button
+    return (pompe_test_button,)
+
+
+@app.cell(hide_code=True)
+def _(
+    PROTO_B,
+    construire_tableau_moyennes_test,
+    evaluer_groupe_test,
+    get_pompe_params_baseline_val,
+    get_pompe_params_dl_val,
+    mo,
+    pompe_test_button,
+    protocoles,
+    splits_groupes,
+    tracer_comparaison_test,
+):
+    _params_baseline = get_pompe_params_baseline_val()
+    _params_dl = get_pompe_params_dl_val()
+
+    mo.stop(
+        not pompe_test_button.value,
+        mo.callout(
+            mo.md("Cliquez sur le bouton ci-dessus pour lancer l'évaluation sur le test."),
+            kind="warn",
+            title="Test non lancé",
+        ),
+    )
+
+    mo.stop(
+        _params_baseline is None or _params_dl is None,
+        mo.callout(
+            mo.md("Lancez d'abord l'entraînement/calibrage de la baseline et de la grille autoencodeur dans la validation."),
+            kind="warn",
+            title="Paramètres indisponibles",
+        ),
+    )
+
+    _proto_retenu = PROTO_B
+    _prep_b = dict(protocoles)[_proto_retenu]
+
+    _k_opt = _params_baseline[_proto_retenu]["pca"]
+    _n_est_opt, _ms_opt = _params_baseline[_proto_retenu]["if"]
+    _c_opt = _params_dl[_proto_retenu]["canaux"]
+    _ep_opt = _params_dl[_proto_retenu]["epochs"]
+
+    _groupes = ["valve1", "valve2", "other"]
+    res_test = {}
+    tableau_test = []
+
+    for _groupe in _groupes:
+        _X_tr_t, _X_ev_t, _y_ev_t = _prep_b(splits_groupes[_groupe]["test"])
+        _res_g, _lignes_g = evaluer_groupe_test(
+            _X_tr_t, _X_ev_t, _y_ev_t, _k_opt, _n_est_opt, _ms_opt, _c_opt, _ep_opt
+        )
+        res_test[_groupe] = _res_g
+        for _ligne in _lignes_g:
+            tableau_test.append({
+                "Groupe (test)": _groupe,
+                "Protocole": _proto_retenu,
+                **_ligne,
+            })
+
+    _fig_test = tracer_comparaison_test(
+        res_test, _groupes, _proto_retenu, _k_opt, _n_est_opt, _ms_opt, _c_opt, _ep_opt
+    )
+
+    mo.vstack([
+        mo.md(f"** Résultats finaux sur le test - {_proto_retenu} **"),
+        _fig_test,
+        mo.ui.table(tableau_test),
+    ])
+
+    tableau_moyennes_test = construire_tableau_moyennes_test(tableau_test)
+    mo.vstack([
+        mo.md(f"**Résultats finaux sur le test - {_proto_retenu}**"),
+        _fig_test,
+        mo.ui.table(tableau_test),
+        mo.md("**Moyennes sur les groupes (test)**"),
+        mo.ui.table(tableau_moyennes_test),
+    ])
+    return (res_test,)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    On applique ici le seuil issu de la validation (`0.3029`) aux scores de test de `Conv1D` afin d'obtenir un bilan concret (alertes déclenchées, fausses alertes, anomalies manquées) et d'identifier les capteurs les plus sollicités.
+
+    - **Échelle linéaire (1er bloc) :** met en évidence les pics d'erreur les plus forts, mais leur amplitude élevée écrase la lecture fine près du seuil et fait ressortir fortement `Current` en moyenne.
+    - **Échelle logarithmique et médiane (2e bloc) :** facilite la lecture des écarts autour du seuil (`0.303`) et réduit l'influence des valeurs extrêmes pour mieux repérer les capteurs impliqués de façon plus régulière.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    selecteur_groupe = mo.ui.dropdown(
+        options=["valve1", "valve2", "other"],
+        value="valve1",
+        label="Groupe à inspecter",
+    )
+    selecteur_groupe
+    return (selecteur_groupe,)
+
+
+@app.cell(hide_code=True)
+def _(
+    PROTO_B,
+    calculer_bilan_detection,
+    mo,
+    res_dl_val_groupes,
+    res_test,
+    selecteur_groupe,
+    sensor_cols,
+    tracer_diagnostic,
+):
+    _groupe = selecteur_groupe.value
+
+    _scores = res_test[_groupe]["Conv1D"]["scores"]
+    _y = res_test[_groupe]["y_true"]
+    _err_cap = res_test[_groupe]["Conv1D"]["err_capteurs"]
+    _seuil = res_dl_val_groupes["valve1"][PROTO_B]["seuil_f1"]
+
+    _bilan = calculer_bilan_detection(_scores, _y, _seuil)
+    _fig = tracer_diagnostic(
+        _scores,
+        _y,
+        _bilan["alertes"],
+        _seuil,
+        _err_cap,
+        sensor_cols,
+        _groupe,
+        mode="lineaire",
+    )
+
+    mo.vstack([
+        mo.md(
+            f"**Bilan de détection sur `{_groupe}` (seuil issu de la validation = `{_seuil:.4f}`)** - "
+            f"Bien détectées : `{_bilan['vp']}` · Manquées : `{_bilan['fn']}` · "
+            f"Fausses alertes : `{_bilan['fp']}` · Normales OK : `{_bilan['vn']}` "
+            f"(Précision = `{_bilan['precision']:.3f}`, Rappel = `{_bilan['rappel']:.3f}`)"
+        ),
+        _fig,
+    ])
+    return
+
+
+@app.cell(hide_code=True)
+def _(
+    PROTO_B,
+    res_dl_val_groupes,
+    res_test,
+    selecteur_groupe,
+    sensor_cols,
+    tracer_diagnostic,
+):
+    _groupe = selecteur_groupe.value
+
+    _scores = res_test[_groupe]["Conv1D"]["scores"]
+    _y = res_test[_groupe]["y_true"]
+    _err_cap = res_test[_groupe]["Conv1D"]["err_capteurs"]
+    _seuil = res_dl_val_groupes["valve1"][PROTO_B]["seuil_f1"]
+    _alertes = (_scores > _seuil).astype(int)
+
+    _fig_log = tracer_diagnostic(
+        _scores,
+        _y,
+        _alertes,
+        _seuil,
+        _err_cap,
+        sensor_cols,
+        _groupe,
+        mode="log",
+    )
+    _fig_log
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### 5.5 Fiche de décision
+
+    | Rubrique | Votre réponse |
+    |---|---|
+    | Problème métier | Détection d'anomalies sur une pompe à eau industrielle |
+    | Baseline classique et son score | PCA (k=10) et Isolation Forest (n=100, ms=256) |
+    | Modèle retenu et pourquoi | Autoencodeur Conv1D (canaux=16, epochs=30, lr=1e-3, batch_size=64) sous Protocole B car c'est la config la plus performante en validation sur valve1 (AP = 0.935, F1 = 0.856) et le meilleur modèle en test sur valve1 (AP = 0.886, F1 = 0.841). |
+    | Métrique principale et score obtenu | AP , Conv1D (c=16, ep=30) avec 0.782 d'AP moyen sur les 3 groupes. |
+    | Seuil ou réglage retenu, justification métier | Hyperparamètres choisis sur la validation de valve1 (canaux=16, epochs=30, lr=1e-3, batch_size=64), et seuil d'alerte (0.3029) issu de la validation de valve1 en Protocole B |
+    | Coût (annotation, entraînement, inférence, matériel) | 1 à 2 secondes d'entrainement |
+    | Principaux cas d'échec | Baisse de performance sur le groupe other en test et retrait face à Isolation Forest et PCA sur valve2 en test |
+    | Le deep learning est-il justifié ici ? | Non la PCA (k=10) garde un AP moyen légèrement supérieur sur le test  |
+    | Déployable en l'état ? Sinon, que manque-t-il ? | Performance insuffisante : sur valve1 en test, 23 % des anomalies sont manquées (1155 sur 5078) et environ 15 % des fenêtres normales déclenchent une fausse alerte (496 sur 3332). - Résultats instables : l'AP de Conv1D passe de 0.931 en validation à 0.600 en test sur other. - Le protocole B suppose 400 s de fonctionnement sain à chaque démarrage.|
     """)
     return
 
