@@ -8,6 +8,7 @@ app = marimo.App(width="medium", auto_download=["html"])
 def _():
     import marimo as mo
     import logging
+    from pathlib import Path
     from construction_usine.tools.config import ConfigController, ROOT
     from construction_usine.tools.environment import set_seed
     from construction_usine.maintenance_pompe.pompe_baselines import (
@@ -59,8 +60,10 @@ def _():
     return (
         PROTO_A,
         PROTO_B,
+        Path,
         SKABController,
         calculer_bilan_detection,
+        config,
         construire_tableau_moyennes_test,
         entrainer_ae,
         evaluer_groupe_test,
@@ -167,9 +170,7 @@ def _(mo):
 
 
 @app.cell(hide_code=True)
-def _(analysis, config, first_button):
-    from pathlib import Path
-
+def _(Path, analysis, config, first_button):
     if first_button.value:
         analysis.plot_hist_classes_neu(
             Path(config["local_paths"]["interim_dir"])
@@ -533,14 +534,13 @@ def _(
 
 @app.cell(hide_code=True)
 def _(
+    Path,
     bilan_yolo_neu,
     charger_modele_neu,
     mo,
     plt,
     preparer_dataset_yolo,
 ):
-    from pathlib import Path
-
     import matplotlib.patches as mpatches
     from PIL import Image
 
