@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.25.2"
+__generated_with = "0.26.1"
 app = marimo.App(width="medium", auto_download=["html"])
 
 
@@ -9,6 +9,9 @@ def _():
     import marimo as mo
     import logging
     from pathlib import Path
+    from PIL import Image
+
+    from construction_usine.detection.baseline import baseline_detection
     from construction_usine.tools.config import ConfigController, ROOT
     from construction_usine.tools.environment import set_seed
     from construction_usine.maintenance_pompe.pompe_baselines import (
@@ -58,10 +61,13 @@ def _():
     PROTO_A = "Protocole A (anomaly-free)"
     PROTO_B = "Protocole B (début 400s)"
     return (
+        Image,
         PROTO_A,
         PROTO_B,
         Path,
+        ROOT,
         SKABController,
+        baseline_detection,
         calculer_bilan_detection,
         config,
         construire_tableau_moyennes_test,
@@ -111,7 +117,6 @@ def _(mo):
        - 5.5. [Fiche de décision](#55-fiche-de-decision)
     6. [Conclusion](#6conclusion)
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -127,7 +132,6 @@ def _(mo):
             mo.callout(mo.md(f"- Matériel utilisé : **{DEVICE}**\n- {info}"), kind="info"),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -138,7 +142,6 @@ def _(mo):
 
     Le dataset Neu-DET est composoé de pairs d'images au format jpg et d'annotations XML qui représentent les boîtes YOLO à prédire ainsi que leurs classes.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -166,7 +169,6 @@ def _(mo):
     mo.md(r"""
     Le dataset Neu-DET est équilibré : aucune classe n'est majoritaire (voir ratios des splits plus bas). Cela nous permet d'éviter dans un premier temps de créer une pipeline d'augmentations des données.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -177,7 +179,6 @@ def _(Path, analysis, config, first_button):
             / "NEU-DET"
             / "annotations.json"
         )
-    return
 
 
 @app.cell(hide_code=True)
@@ -193,7 +194,6 @@ def _(mo):
       - "image_id": le lien vers l'image originale
       - "area": la taille des boîtes
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -202,7 +202,6 @@ def _(loaders, mo):
 
     images, labels = next(iter(loaders["train"]))
     {"Forme des tenseurs d'images": images[0].shape, "Clés du dictionnaire des labels": labels[0].keys()}
-    return
 
 
 @app.cell(hide_code=True)
@@ -213,7 +212,6 @@ def _(mo):
     Les images peuvent contenir plusieurs boites représentant chacune des classes de défauts différentes. Ainsi, il peut existé un déséquilibre de classes dans le dataset de base.
     C'est sur cette idée que repose le point 4 "Apprendre les défauts rares" ou l'on créer artificiellement une classe rare. L'objectif içi est de savoir si il existe déjà des classes rares pour nos modèles généralistes.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -229,7 +227,6 @@ def _(classes, loaders, second_button):
 
     if second_button.value:
         report_class_balance(count_classes(splits_from_loaders(loaders)), classes)
-    return
 
 
 @app.cell(hide_code=True)
@@ -237,7 +234,6 @@ def _(mo):
     mo.md(r"""
     On observe aucun déséquilibre important (ratio max/min < 10), ce qui permet d'utiliser le dataset tel quel et non de déjà faire de la data augmentation.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -247,7 +243,6 @@ def _(mo):
 
     Le dataset SKAB est une série temporelle avec n features (valeurs de capteurs a l'instant t) et une feature "anomalie".
     """)
-    return
 
 
 @app.cell
@@ -262,7 +257,6 @@ def _(load_skab_dataset, mo):
 def _(mo, multiselect):
     mo.hstack(
         [multiselect, mo.md("Séléctionner les colonnes a affiché. Par défaut : Accelerometer1RMS")])
-    return
 
 
 @app.cell(hide_code=True)
@@ -271,7 +265,6 @@ def _(analysis, df_anomaly_free, multiselect):
         analysis.plot_skab(df_anomaly_free, multiselect.value)
     else:
         analysis.plot_skab(df_anomaly_free, ["Accelerometer1RMS"])
-    return
 
 
 @app.cell(hide_code=True)
@@ -280,9 +273,150 @@ def _(mo):
     ## 3. Reconnaître les défauts (NEU-DET)
 
     ### 3.1 Baseline
-    Section réservée aux résultats de la baseline (Histogramme / LBP + SVM).
+
+    La baseline choisis sert de point de comparaison avec YOLO. Elle extrait des descripteurs visuels simples basé sur des variations en échelle de gris grâce à l'histogramme LBP, puis Un SVM apprend ensuite à associer ces caractéristiques à une classe.
+
+    Contrairement à YOLO, cette approche prédit une classe pour l'image entière : elle ne localise pas les défauts et ne fournit donc pas de boîtes.
+
+    Pour la sélection des paramètres du LBP, nous avons comparé visuellement et à l'aide de l'histogramme différentes combinaison pour finalement retenir 24 points pour un rayon de 3 pixels.
     """)
-    return
+
+
+@app.cell(hide_code=True)
+def _(Image, ROOT, mo, plt):
+    from skimage.feature import local_binary_pattern
+    import numpy as np
+
+    _img_path = ROOT / "data" / "raw" / "NEU-DET" / "IMAGES" / "crazing_20.jpg"
+    mo.stop(
+        not _img_path.exists(),
+        mo.callout(
+            mo.md(
+                f"Image introuvable : `{_img_path}`. "
+                "Téléchargez/préparez d'abord le dataset NEU-DET avant d'afficher l'exemple LBP."
+            ),
+            kind="warn",
+            title="Données NEU-DET manquantes",
+        ),
+    )
+
+    def plot_exemple_lbp(image_path: str, n_points: int = 24, radius: int = 3) -> None:
+        """Affiche une image, sa carte LBP et l'histogramme normalisé associé."""
+        with Image.open(image_path) as image:
+            img_gris = np.asarray(image.convert("L").resize((200, 200)), dtype=np.uint8)
+
+        lbp = local_binary_pattern(img_gris, n_points, radius, method="uniform")
+        hist = np.bincount(lbp.astype(np.int32).ravel(), minlength=n_points + 2).astype(np.float32)
+        hist /= hist.sum()
+
+        fig, axes = plt.subplots(1, 3, figsize=(13, 3.8))
+
+        axes[0].imshow(img_gris, cmap="gray")
+        axes[0].set_title("Image niveaux de gris")
+        axes[0].axis("off")
+
+        axes[1].imshow(lbp, cmap="viridis")
+        axes[1].set_title(f"Carte LBP (P={n_points}, R={radius})")
+        axes[1].axis("off")
+
+        axes[2].bar(range(len(hist)), hist)
+        axes[2].set_title("Histogramme LBP normalisé")
+        axes[2].set_xlabel("Motif LBP")
+        axes[2].set_ylabel("Fréquence")
+
+        plt.tight_layout()
+        plt.show()
+
+    plot_exemple_lbp('./data/raw/NEU-DET/IMAGES/crazing_20.jpg', 24, 3)
+    plot_exemple_lbp('./data/raw/NEU-DET/IMAGES/crazing_20.jpg', 8, 3)
+    plot_exemple_lbp('./data/raw/NEU-DET/IMAGES/crazing_20.jpg', 24, 1)
+
+
+@app.cell
+def _(ROOT, baseline_detection, mo):
+    _test_json = ROOT / "data" / "processed" / "NEU-DET" / "test.json"
+    mo.stop(
+        not _test_json.exists(),
+        mo.callout(
+            mo.md(
+                f"Fichier introuvable : `{_test_json}`. "
+                "Exécutez d'abord la préparation/chargement des données NEU-DET "
+                "(ou le bouton de la section 2.1 si la pipeline génère `test.json`)."
+            ),
+            kind="warn",
+            title="Baseline NEU-DET bloquée",
+        ),
+    )
+
+    metrics = baseline_detection()
+    return (metrics,)
+
+
+@app.cell(hide_code=True)
+def _(metrics, plt):
+    from sklearn.metrics import ConfusionMatrixDisplay
+
+    def afficher_et_critiquer_resultats(resultats: dict) -> None:
+        """Affiche et critique les résultats retournés par baseline_detection."""
+        val_acc = resultats["validation_accuracy"]
+        test_acc = resultats["test_accuracy"]
+        ecart_val_test = val_acc - test_acc
+        duree = resultats["inference_time"]
+        rapport = resultats["classification_report"]
+        classes = resultats["classes"]
+        meilleur_c = resultats["best_c"]
+        matrix = resultats["confusion_matrix"]
+
+        sep2 = "=" * 68
+        sep1 = "-" * 68
+
+        # Tableau global
+        print(f"\n{sep2}")
+        print(f"{'RÉSULTATS DE LA BASELINE (LBP + SVM)':^68}")
+        print(sep2)
+        print(f"  Meilleur C          : {meilleur_c}")
+        print(f"  Temps d'inférence   : {duree*100000:.1f} ms")
+        print(f"  Accuracy validation : {val_acc * 100:.2f} %")
+        print(f"  Accuracy test       : {test_acc * 100:.2f} %")
+
+        # Tableau par classe
+        print(f"\n{'DÉTAIL PAR CLASSE':^68}")
+        print(sep1)
+        print(f"  {'Classe':<22} {'Precision':>10} {'Recall':>10} {'F1-score':>10}")
+        print(sep1)
+
+        scores_f1 = {}
+        supports = {}
+        for cls in classes:
+            m = rapport[cls]
+            scores_f1[cls] = m["f1-score"]
+            print(
+                f"  {cls:<22} {m['precision']:>10.2f} {m['recall']:>10.2f} "
+                f"{m['f1-score']:>10.2f}"
+            )
+
+        print(sep2)
+
+        disp = ConfusionMatrixDisplay(confusion_matrix=matrix, display_labels=classes)
+        disp.plot(cmap="Blues", xticks_rotation=45)
+        plt.title("Matrice de confusion - Baseline LBP + SVM")
+        plt.tight_layout()
+        plt.show()
+
+    afficher_et_critiquer_resultats(metrics)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Avec `C = 10` et un temps d'inférence de `1,2 ms`, la baseline LBP + SVM obtient de très bonnes performances globales : **96,31 %** en validation et **96,65 %** en test (aucun surapprentissage visible entre la validation et le test).
+
+    Sur la matrice de confusion, les classes `crazing` (45/45, F1 = 0,99) et `rolled-in_scale` (45/45, F1 = 0,99) sont parfaitement reconnues, et `patches` (45/46, F1 = 0,97) ainsi que `pitted_surface` (42/43, F1 = 0,99) restent très stables. Les quelques erreurs se concentrent surtout sur `scratches` (39/43, rappel = 0,91, avec 4 images classées en `inclusion`) et sur `inclusion` (44/47, précision = 0,90, avec 1 confusion vers `crazing` et 2 vers `patches`).
+
+    Malgré ces scores élevés en classification globale, cette baseline reste limitée pour l'inspection industrielle car elle ne localise pas les défauts (pas de boîtes) ; une augmentation de données ou un affinage des descripteurs reste surtout pertinent pour réduire la confusion entre `scratches` et `inclusion`.
+
+    Appliquer de la data augmentation pourrait nous permettre d'avoir de meilleur résultat pour cette baseline.
+    """)
 
 
 @app.cell(hide_code=True)
@@ -297,7 +431,6 @@ def _(mo):
     - Les augmentations de teinte et de saturation (`hsv_h`, `hsv_s`) sont désactivées puisque les images sont en niveaux de gris. On garde par contre les retournements (`flipud`, `fliplr`) et les variations de luminosité (`hsv_v`).
     - Le seuil de confiance est choisi uniquement sur le jeu de validation pour éviter toute fuite de données sur le test. On compare deux seuils : celui qui maximise le score F1, et celui qui minimise un coût simple où un défaut raté coûte 5 fois plus cher qu'une fausse alerte (`5 * FN + 1 * FP`).
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -323,7 +456,6 @@ def _():
         json,
         plt,
         preparer_dataset_yolo,
-        visualiser_predictions_image,
     )
 
 
@@ -474,7 +606,6 @@ def _(bilan_yolo_neu, mo, plt):
         ])
 
     _contenu_yolo
-    return
 
 
 @app.cell(hide_code=True)
@@ -529,11 +660,11 @@ def _(
         _sortie_sam = mo.md("Cliquez sur le bouton ci-dessus pour tester la segmentation MobileSAM sur une image de chaque classe.")
 
     _sortie_sam
-    return
 
 
 @app.cell(hide_code=True)
 def _(
+    Image,
     Path,
     bilan_yolo_neu,
     charger_modele_neu,
@@ -542,7 +673,6 @@ def _(
     preparer_dataset_yolo,
 ):
     import matplotlib.patches as mpatches
-    from PIL import Image
 
     from construction_usine.detection.metriques import evaluer_detections
 
@@ -742,8 +872,6 @@ def _(
             ])
 
     _visuel_test
-    return
-
 
 
 @app.cell(hide_code=True)
@@ -751,22 +879,20 @@ def _(mo):
     mo.md(r"""
     ### 3.3 Comparaisons de modèles et fiche de décision
 
-    #TODO compléter la baseline du tableau
     | Critère | Baseline (Histogramme/LBP + SVM) | YOLOv8n (retenu) | YOLOv8n + MobileSAM |
     |---|---|---|---|
-    | Sortie du modèle |  | Boîtes et classes des défauts | Boîtes, classes et masques de segmentation |
-    | Score sur le test |  | mAP@0.5 = 0,716 (mAP@0.5:0.95 = 0,391) | Même détection que YOLOv8n |
-    | Temps d'inférence |  | 0,6 ms d'inférence (1,1 ms total) sur GPU / ~6,4 ms (~155 FPS) sur CPU | 150 à 400 ms / image sur CPU |
-    | Poids des fichiers |  | 6,5 Mo (`best.pt`) | + 39 Mo (`mobile_sam.pt`) |
-    | Usage retenu |  | Retenu pour la détection temps réel | Utile uniquement pour l'analyse hors-ligne |
+    | Sortie du modèle | Classe globale de l'image | Boîtes et classes des défauts | Boîtes, classes et masques de segmentation |
+    | Score sur le test | Accuracy = 96,65 % (Val : 96,31 %, C = 10) | mAP@0.5 = 0,716 (mAP@0.5:0.95 = 0,391) | Même détection que YOLOv8n |
+    | Temps d'inférence | ~1,2 ms (affichage baseline ; ~0,04 ms estimé) | 0,6 ms d'inférence (1,1 ms total) sur GPU / ~6,4 ms (~155 FPS) sur CPU | 150 à 400 ms / image sur CPU |
+    | Poids des fichiers | ~120 Ko | 6,5 Mo (`best.pt`) | + 39 Mo (`mobile_sam.pt`) |
+    | Usage retenu | Non retenu (pas de localisation) | Retenu pour la détection temps réel | Utile uniquement pour l'analyse hors-ligne |
 
     #### Fiche de décision
 
     - Modèle choisi : on retient **YOLOv8n seul** avec le seuil optimisé sur le coût (`5 * FN + 1 * FP`), ce qui permet de limiter les défauts non détectés.
-    - Pourquoi ce choix : contrairement à une classification globale, YOLO localise chaque défaut sur l'image. Il obtient de bons scores sur la validation pour les défauts nets (`patches` : 0,943, `scratches` : 0,862) tout en restant léger (6,5 Mo) et rapide même sans GPU (~155 FPS sur CPU, 0,6 ms d'inférence sur GPU RTX PRO 2000). MobileSAM ajoute trop de latence et fonctionne mal sur les textures floues.
+    - Pourquoi ce choix : contrairement à la baseline LBP + SVM — qui affiche une accuracy globale élevée (96,65 % en test) mais ne localise pas les défauts — YOLO prédit les boîtes et les classes sur l'image. Il obtient de bons scores sur la validation pour les défauts nets (`patches` : 0,943, `scratches` : 0,862) tout en restant léger (6,5 Mo) et rapide même sans GPU (~155 FPS sur CPU, 0,6 ms d'inférence sur GPU RTX PRO 2000). MobileSAM ajoute trop de latence et fonctionne mal sur les textures floues.
     - Limites et améliorations possibles : les classes `crazing` (AP@0.5 = 0,325 sur la validation) et `rolled-in_scale` (0,426 sur la validation) restent moins bien détectées à cause de leurs contours peu marqués. Ajouter plus d'exemples ou utiliser des techniques adaptées aux classes difficiles (section 4) pourrait améliorer ce point.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -789,7 +915,6 @@ def _(mo):
     - **Protocole A :** entraîner sur un enregistrement séparé, sans aucune anomalie (anomaly-free).
     - **Protocole B :** entraîner sur les 400 premières secondes de chaque expérience, avant que l'anomalie ne soit provoquée, et tester sur la suite.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -868,7 +993,6 @@ def _(mo):
        - Découpage strict par fichiers entiers : 25 % en **validation** (4 fichiers sur `valve1`, 1 sur `valve2`, 3 sur `other`) et 75 % en **test** (12 fichiers sur `valve1`, 3 sur `valve2`, 11 sur `other`).
         - Grille testée sur `valve1` (validation) : nombre de composantes `n_components` $\in \{2, 5, 10, 20\}$ pour la PCA et `(n_estimators, max_samples)` $\in \{50, 100, 200\} \times \{128, 256,512\}$ pour l'Isolation Forest.
     """)
-    return
 
 
 @app.cell
@@ -954,7 +1078,6 @@ def _(
         _fig_base,
         mo.ui.table(resultats_baseline_val),
     ])
-    return
 
 
 @app.cell(hide_code=True)
@@ -964,7 +1087,6 @@ def _(mo):
 
     Pour le test, nous garderons le **protocole B** avec **PCA (k=10)** et **Isolation Forest (n=100, ms=256)**.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -984,7 +1106,6 @@ def _(mo):
     2. **Comparer les Protocoles A et B** sur les 3 groupes (`valve1`, `valve2`, `other`).
     3. **Comparaison avec la baseline**
     """)
-    return
 
 
 @app.cell
@@ -1076,7 +1197,6 @@ def _(mo):
     mo.md(r"""
     **Graphique de validation avec celle de la baseline côte à côte :**
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -1103,7 +1223,6 @@ def _(
         _sortie = mo.vstack([_fig_dl])
 
     _sortie
-    return
 
 
 @app.cell(hide_code=True)
@@ -1115,7 +1234,6 @@ def _(mo):
 
     On garde donc `Conv1D (canaux=16, epochs=30, lr=1e-3, batch_size=64)` sous Protocole B pour le test (entraînement rapide, `< 1 s` par groupe), en notant la limite d'une graine unique et du mélange normalisation/entraînement entre A et B.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -1123,7 +1241,6 @@ def _(mo):
     mo.md(r"""
     ### 5.4. Résultats et analyse
     """)
-    return
 
 
 @app.cell
@@ -1221,7 +1338,6 @@ def _(mo):
     - **Échelle linéaire (1er bloc) :** met en évidence les pics d'erreur les plus forts, mais leur amplitude élevée écrase la lecture fine près du seuil et fait ressortir fortement `Current` en moyenne.
     - **Échelle logarithmique et médiane (2e bloc) :** facilite la lecture des écarts autour du seuil (`0.303`) et réduit l'influence des valeurs extrêmes pour mieux repérer les capteurs impliqués de façon plus régulière.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -1274,7 +1390,6 @@ def _(
         ),
         _fig,
     ])
-    return
 
 
 @app.cell(hide_code=True)
@@ -1305,7 +1420,6 @@ def _(
         mode="log",
     )
     _fig_log
-    return
 
 
 @app.cell(hide_code=True)
@@ -1325,7 +1439,6 @@ def _(mo):
     | Le deep learning est-il justifié ici ? | Non la PCA (k=10) garde un AP moyen légèrement supérieur sur le test  |
     | Déployable en l'état ? Sinon, que manque-t-il ? | Performance insuffisante : sur valve1 en test, 23 % des anomalies sont manquées (1155 sur 5078) et environ 15 % des fenêtres normales déclenchent une fausse alerte (496 sur 3332). - Résultats instables : l'AP de Conv1D passe de 0.931 en validation à 0.600 en test sur other. - Le protocole B suppose 400 s de fonctionnement sain à chaque démarrage.|
     """)
-    return
 
 
 if __name__ == "__main__":
