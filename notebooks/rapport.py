@@ -8,6 +8,7 @@ app = marimo.App(width="medium", auto_download=["html"])
 def _():
     import marimo as mo
     import logging
+    from pathlib import Path
     from construction_usine.tools.config import ConfigController, ROOT
     from construction_usine.tools.environment import set_seed
     from construction_usine.maintenance_pompe.pompe_baselines import (
@@ -59,8 +60,10 @@ def _():
     return (
         PROTO_A,
         PROTO_B,
+        Path,
         SKABController,
         calculer_bilan_detection,
+        config,
         construire_tableau_moyennes_test,
         entrainer_ae,
         evaluer_groupe_test,
@@ -138,14 +141,14 @@ def _(mo):
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(mo):
     first_button = mo.ui.run_button(label="Afficher Neu-dataset")
     first_button
     return (first_button,)
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(first_button):
     from construction_usine.data_loader.data_controller import load_neu_dataset
     import construction_usine.data_loader.analysis as analysis
@@ -156,6 +159,25 @@ def _(first_button):
         loaders, classes = load_neu_dataset()
         analysis.plot_neudet_samples_with_boxes(loaders["train"])
     return analysis, classes, loaders
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Le dataset Neu-DET est équilibré : aucune classe n'est majoritaire (voir ratios des splits plus bas). Cela nous permet d'éviter dans un premier temps de créer une pipeline d'augmentations des données.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(Path, analysis, config, first_button):
+    if first_button.value:
+        analysis.plot_hist_classes_neu(
+            Path(config["local_paths"]["interim_dir"])
+            / "NEU-DET"
+            / "annotations.json"
+        )
+    return
 
 
 @app.cell(hide_code=True)
@@ -174,8 +196,10 @@ def _(mo):
     return
 
 
-@app.cell
-def _(loaders):
+@app.cell(hide_code=True)
+def _(loaders, mo):
+    mo.stop(loaders is None, "Lancer le chargement du dataset")
+
     images, labels = next(iter(loaders["train"]))
     {"Forme des tenseurs d'images": images[0].shape, "Clés du dictionnaire des labels": labels[0].keys()}
     return
@@ -192,14 +216,14 @@ def _(mo):
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(mo):
     second_button = mo.ui.run_button(label="Créer le rapport sur les classes")
     second_button
     return (second_button,)
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(classes, loaders, second_button):
     from construction_usine.data_loader.analysis import report_class_balance, count_classes, splits_from_loaders
 
@@ -234,16 +258,19 @@ def _(load_skab_dataset, mo):
     return cols, df_anomaly_free, multiselect
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(mo, multiselect):
-    mo.hstack([multiselect, mo.md(f"Has value: {multiselect.value}")])
+    mo.hstack(
+        [multiselect, mo.md("Séléctionner les colonnes a affiché. Par défaut : Accelerometer1RMS")])
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(analysis, df_anomaly_free, multiselect):
     if multiselect.value:
         analysis.plot_skab(df_anomaly_free, multiselect.value)
+    else:
+        analysis.plot_skab(df_anomaly_free, ["Accelerometer1RMS"])
     return
 
 
@@ -507,14 +534,13 @@ def _(
 
 @app.cell(hide_code=True)
 def _(
+    Path,
     bilan_yolo_neu,
     charger_modele_neu,
     mo,
     plt,
     preparer_dataset_yolo,
 ):
-    from pathlib import Path
-
     import matplotlib.patches as mpatches
     from PIL import Image
 

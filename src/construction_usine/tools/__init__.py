@@ -1,1 +1,1 @@
-"""Balise de UV"""
+"""Balise de UV."""

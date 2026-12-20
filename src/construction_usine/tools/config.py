@@ -3,7 +3,6 @@
 import logging
 from copy import deepcopy  # permet de fusionné des yaml
 from pathlib import Path
-
 # mot-clé Any : peut prendre n'importe quel type (python)
 from typing import Any
 
@@ -37,7 +36,8 @@ class ConfigController:
         r"""Chargement de la configuration YAML.
 
         Args:
-            *path_to_config (str | Path, optional): Lien vers le / les fichiers (sous forme de liste) de configuration. Defaults to "config/default.yaml".
+            paths_to_config (str | Path, optional): Lien vers le / les fichiers \
+             (sous forme de liste) de configuration. Defaults to "config/default.yaml".
 
         """
         LOGGER.info(msg="Chargement de la configuration")
@@ -98,7 +98,7 @@ class ConfigController:
         """Design pattern Singleton.
 
         Args:
-            path_to_config (str | Path, optional): Lien vers le / les fichiers
+           *path_to_config (str | Path, optional): Lien vers le / les fichiers
             (sous forme de liste) de configuration. Defaults to "config/default.yaml".
 
         Returns:

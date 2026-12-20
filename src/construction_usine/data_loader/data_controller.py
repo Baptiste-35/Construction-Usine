@@ -6,6 +6,7 @@ from torch.utils.data import DataLoader
 import construction_usine.data_loader.analysis as analysis
 from construction_usine.data_loader.download import download
 from construction_usine.data_loader.neu_dataloader import NEUDETController
+from construction_usine.data_loader.objects.DataSampler import Sampler
 from construction_usine.data_loader.skab_dataloader import SKABController
 from construction_usine.tools.config import ROOT, ConfigController
 
@@ -30,7 +31,6 @@ def load_skab_dataset():
         cfg["App"]["datasets"]["force_redownload"],
     )
 
-    skab_controller = SKABController()
     train_skab_df = SKABController.load_skab_data(full_csv_path)
 
     return train_skab_df, train_skab_df.columns.tolist()
@@ -54,7 +54,7 @@ def load_neu_dataset() -> tuple[dict[str, DataLoader], list[str]]:
     )
 
     neudet_controller = NEUDETController()
-    loaders = neudet_controller.get_neu_dataloader()
+    loaders = neudet_controller.get_neu_dataloaders()
 
     classes = neudet_controller.get_classes()
 
@@ -102,3 +102,52 @@ def data_processing_pipeline():
     des = analysis.report_class_balance(counted_classes, classes)
 
     LOGGER.info(f"Déséquilibre des classes: {des}")
+
+
+def load_imbalanced_neu(
+        sampler: Sampler,
+        *,
+        batch_size: int = 16,
+        num_workers: int = 2,
+        to_rgb: bool = True,
+):
+    """Charge le dataset selon le sampler donné en argument.
+
+    Cette methode renvoie un dataset volontairement déséquilibré selon différentes méthodes.
+    Exemples:
+
+        Déséquilibre exponentiel
+        >>> loaders, classes = load_imbalanced_neu(
+        ... sampler=DataSampler.by_factor(20, min_per_class=15))
+
+        Déséquilibre exact par classe
+        >>> loaders, classes = load_imbalanced_neu(
+        ... sampler=DataSampler.by_counts({"crazing": 15, "pitted_surface": 25}))
+
+        Déséquilibre par fraction
+        >>> loaders, classes = load_imbalanced_neu(
+        ... sampler=DataSampler.by_fractions({"crazing": 0.1}, min_per_class=5))
+
+    Args:
+        sampler (Sampler): Fonctions de sampling de DataSampler
+        batch_size (int) : taille des batches en nombre d'images. Defaults to 16.
+        num_workers (int) : nombre de processus. Defau lts to 2.
+        to_rgb (bool) : Conversion en RGB. Defaults to ``True``.
+
+    Returns:
+        Les 3 splits avec "Train" déséquilibré, les classes valides.
+    """
+    controller = NEUDETController()
+
+    loaders, classes = controller.get_imbalanced_dataloaders(
+        sampler=sampler,
+        batch_size=batch_size,
+        num_workers=num_workers,
+        to_rgb=to_rgb,
+    )
+    analysis.report_class_balance(
+        analysis.count_classes(analysis.splits_from_loaders(loaders)),
+        classes,
+        level="images",
+    )
+    return loaders, classes
