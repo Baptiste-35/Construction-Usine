@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.25.2"
+__generated_with = "0.26.1"
 app = marimo.App(width="medium", auto_download=["html"])
 
 
@@ -34,6 +34,12 @@ def _():
         tracer_diagnostic,
     )
 
+    from construction_usine.detection.data_augmentation import (
+        executer_pipeline_reduced,
+        executer_pipeline_augmented,
+        afficher_metriques
+    )
+
     from construction_usine.maintenance_pompe.pompe_evaluation_test import (
         construire_tableau_moyennes_test,
         evaluer_groupe_test,
@@ -62,12 +68,15 @@ def _():
         PROTO_B,
         Path,
         SKABController,
+        afficher_metriques,
         calculer_bilan_detection,
         config,
         construire_tableau_moyennes_test,
         entrainer_ae,
         evaluer_groupe_test,
         evaluer_scores,
+        executer_pipeline_augmented,
+        executer_pipeline_reduced,
         load_skab_dataset,
         mo,
         predire_erreurs_ae,
@@ -99,9 +108,9 @@ def _(mo):
        - 3.1. [Baseline](#31-baseline)
        - 3.2. [Modèle de deep learning : YOLOv8n et MobileSAM](#32-modele-de-deep-learning-yolov8n-et-mobilesam)
        - 3.3. [Comparaisons de modèles et fiche de décision](#33-comparaisons-de-modeles-et-fiche-de-decision)
-    4. [Apprendre les défauts rares](#4apprendre-les-defauts-rares)
+    4. [Apprendre les défauts rares](#4-apprendre-les-defauts-rares)
        - 4.1. [Baseline](#41-baseline)
-       - 4.2. [Modèle de deep learning](#42-modele-de-deep-learning)
+       - 4.2. [Modèle avec Data Augmentation](#42-modele-avec-data-augmentation)
        - 4.3. [Comparaisons de modèles et fiche de décision](#43-comparaisons-de-modeles-et-fiche-de-decision)
     5. [Séries temporelles - Maintenance des pompes](#5-series-temporelles-maintenance-des-pompes)
        - 5.1. [Objectif et présentation des données SKAB](#51-objectif-et-presentation-des-donnees-skab)
@@ -111,7 +120,6 @@ def _(mo):
        - 5.5. [Fiche de décision](#55-fiche-de-decision)
     6. [Conclusion](#6conclusion)
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -127,7 +135,6 @@ def _(mo):
             mo.callout(mo.md(f"- Matériel utilisé : **{DEVICE}**\n- {info}"), kind="info"),
         ]
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -138,7 +145,6 @@ def _(mo):
 
     Le dataset Neu-DET est composoé de pairs d'images au format jpg et d'annotations XML qui représentent les boîtes YOLO à prédire ainsi que leurs classes.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -166,7 +172,6 @@ def _(mo):
     mo.md(r"""
     Le dataset Neu-DET est équilibré : aucune classe n'est majoritaire (voir ratios des splits plus bas). Cela nous permet d'éviter dans un premier temps de créer une pipeline d'augmentations des données.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -177,7 +182,6 @@ def _(Path, analysis, config, first_button):
             / "NEU-DET"
             / "annotations.json"
         )
-    return
 
 
 @app.cell(hide_code=True)
@@ -193,7 +197,6 @@ def _(mo):
       - "image_id": le lien vers l'image originale
       - "area": la taille des boîtes
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -202,7 +205,6 @@ def _(loaders, mo):
 
     images, labels = next(iter(loaders["train"]))
     {"Forme des tenseurs d'images": images[0].shape, "Clés du dictionnaire des labels": labels[0].keys()}
-    return
 
 
 @app.cell(hide_code=True)
@@ -213,7 +215,6 @@ def _(mo):
     Les images peuvent contenir plusieurs boites représentant chacune des classes de défauts différentes. Ainsi, il peut existé un déséquilibre de classes dans le dataset de base.
     C'est sur cette idée que repose le point 4 "Apprendre les défauts rares" ou l'on créer artificiellement une classe rare. L'objectif içi est de savoir si il existe déjà des classes rares pour nos modèles généralistes.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -229,7 +230,6 @@ def _(classes, loaders, second_button):
 
     if second_button.value:
         report_class_balance(count_classes(splits_from_loaders(loaders)), classes)
-    return
 
 
 @app.cell(hide_code=True)
@@ -237,7 +237,6 @@ def _(mo):
     mo.md(r"""
     On observe aucun déséquilibre important (ratio max/min < 10), ce qui permet d'utiliser le dataset tel quel et non de déjà faire de la data augmentation.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -247,7 +246,6 @@ def _(mo):
 
     Le dataset SKAB est une série temporelle avec n features (valeurs de capteurs a l'instant t) et une feature "anomalie".
     """)
-    return
 
 
 @app.cell
@@ -262,7 +260,6 @@ def _(load_skab_dataset, mo):
 def _(mo, multiselect):
     mo.hstack(
         [multiselect, mo.md("Séléctionner les colonnes a affiché. Par défaut : Accelerometer1RMS")])
-    return
 
 
 @app.cell(hide_code=True)
@@ -271,7 +268,6 @@ def _(analysis, df_anomaly_free, multiselect):
         analysis.plot_skab(df_anomaly_free, multiselect.value)
     else:
         analysis.plot_skab(df_anomaly_free, ["Accelerometer1RMS"])
-    return
 
 
 @app.cell(hide_code=True)
@@ -282,7 +278,6 @@ def _(mo):
     ### 3.1 Baseline
     Section réservée aux résultats de la baseline (Histogramme / LBP + SVM).
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -297,7 +292,6 @@ def _(mo):
     - Les augmentations de teinte et de saturation (`hsv_h`, `hsv_s`) sont désactivées puisque les images sont en niveaux de gris. On garde par contre les retournements (`flipud`, `fliplr`) et les variations de luminosité (`hsv_v`).
     - Le seuil de confiance est choisi uniquement sur le jeu de validation pour éviter toute fuite de données sur le test. On compare deux seuils : celui qui maximise le score F1, et celui qui minimise un coût simple où un défaut raté coûte 5 fois plus cher qu'une fausse alerte (`5 * FN + 1 * FP`).
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -323,7 +317,6 @@ def _():
         json,
         plt,
         preparer_dataset_yolo,
-        visualiser_predictions_image,
     )
 
 
@@ -474,7 +467,6 @@ def _(bilan_yolo_neu, mo, plt):
         ])
 
     _contenu_yolo
-    return
 
 
 @app.cell(hide_code=True)
@@ -529,7 +521,6 @@ def _(
         _sortie_sam = mo.md("Cliquez sur le bouton ci-dessus pour tester la segmentation MobileSAM sur une image de chaque classe.")
 
     _sortie_sam
-    return
 
 
 @app.cell(hide_code=True)
@@ -742,8 +733,6 @@ def _(
             ])
 
     _visuel_test
-    return
-
 
 
 @app.cell(hide_code=True)
@@ -766,7 +755,93 @@ def _(mo):
     - Pourquoi ce choix : contrairement à une classification globale, YOLO localise chaque défaut sur l'image. Il obtient de bons scores sur la validation pour les défauts nets (`patches` : 0,943, `scratches` : 0,862) tout en restant léger (6,5 Mo) et rapide même sans GPU (~155 FPS sur CPU, 0,6 ms d'inférence sur GPU RTX PRO 2000). MobileSAM ajoute trop de latence et fonctionne mal sur les textures floues.
     - Limites et améliorations possibles : les classes `crazing` (AP@0.5 = 0,325 sur la validation) et `rolled-in_scale` (0,426 sur la validation) restent moins bien détectées à cause de leurs contours peu marqués. Ajouter plus d'exemples ou utiliser des techniques adaptées aux classes difficiles (section 4) pourrait améliorer ce point.
     """)
-    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ##4. Apprendre les défauts rares
+    Nous allons maintenant voir comment nous pouvons aider le modèle à identifier des défauts rares qui n'apparaiteraient que très peu dans le datase d'entrainement. Dans le dataset que nous étudions, nous avons réduis le nombre d'apparition de la classe "pitted_surface" à 15 dans les données d'entrainement.
+    ###4.1. Baseline
+    Dans un premier temps notre baseline sera le modèle YOLO sélectionné précédemment entrainé sur le dataset réduis.
+    """)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    button_data_reduced = mo.ui.run_button(label="Lancer l'entrainement de Yolo sur le dataset réduit")
+    button_data_reduced
+    return (button_data_reduced,)
+
+
+@app.cell(hide_code=True)
+def _(button_data_reduced, executer_pipeline_reduced):
+    if button_data_reduced.value:
+        results_reduced, duree_reduced = executer_pipeline_reduced(epochs = 40)
+    return duree_reduced, results_reduced
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    button_afficher_reduced = mo.ui.run_button(label="Afficher les résultats du modèle")
+    button_afficher_reduced
+    return (button_afficher_reduced,)
+
+
+@app.cell(hide_code=True)
+def _(
+    afficher_metriques,
+    button_afficher_reduced,
+    duree_reduced,
+    results_reduced,
+):
+    if button_afficher_reduced.value:
+        afficher_metriques(results_reduced, duree_reduced)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ###4.2. Modèle avec Data Augmentation
+    """)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    button_data_augmented = mo.ui.run_button(label="Lancer l'entrainement de Yolo sur le dataset augmenté")
+    button_data_augmented
+    return (button_data_augmented,)
+
+
+@app.cell(hide_code=True)
+def _(button_data_augmented, executer_pipeline_augmented):
+    if button_data_augmented.value:
+        results_augmented, duree_augmented = executer_pipeline_augmented("pitted_surface", epochs = 1)
+    return duree_augmented, results_augmented
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    button_afficher_augmented = mo.ui.run_button(label="Lancer l'entrainement de Yolo sur le dataset augmenté")
+    button_afficher_augmented
+
+
+@app.cell(hide_code=True)
+def _(
+    afficher_metriques,
+    button_data_augmented,
+    duree_augmented,
+    results_augmented,
+):
+    if button_data_augmented.value:
+        afficher_metriques(results_augmented, duree_augmented)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ### 4.3 Comparaisons de modèles et fiche de décision
+    """)
 
 
 @app.cell(hide_code=True)
@@ -789,7 +864,6 @@ def _(mo):
     - **Protocole A :** entraîner sur un enregistrement séparé, sans aucune anomalie (anomaly-free).
     - **Protocole B :** entraîner sur les 400 premières secondes de chaque expérience, avant que l'anomalie ne soit provoquée, et tester sur la suite.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -868,7 +942,6 @@ def _(mo):
        - Découpage strict par fichiers entiers : 25 % en **validation** (4 fichiers sur `valve1`, 1 sur `valve2`, 3 sur `other`) et 75 % en **test** (12 fichiers sur `valve1`, 3 sur `valve2`, 11 sur `other`).
         - Grille testée sur `valve1` (validation) : nombre de composantes `n_components` $\in \{2, 5, 10, 20\}$ pour la PCA et `(n_estimators, max_samples)` $\in \{50, 100, 200\} \times \{128, 256,512\}$ pour l'Isolation Forest.
     """)
-    return
 
 
 @app.cell
@@ -954,7 +1027,6 @@ def _(
         _fig_base,
         mo.ui.table(resultats_baseline_val),
     ])
-    return
 
 
 @app.cell(hide_code=True)
@@ -964,7 +1036,6 @@ def _(mo):
 
     Pour le test, nous garderons le **protocole B** avec **PCA (k=10)** et **Isolation Forest (n=100, ms=256)**.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -984,7 +1055,6 @@ def _(mo):
     2. **Comparer les Protocoles A et B** sur les 3 groupes (`valve1`, `valve2`, `other`).
     3. **Comparaison avec la baseline**
     """)
-    return
 
 
 @app.cell
@@ -1076,7 +1146,6 @@ def _(mo):
     mo.md(r"""
     **Graphique de validation avec celle de la baseline côte à côte :**
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -1103,7 +1172,6 @@ def _(
         _sortie = mo.vstack([_fig_dl])
 
     _sortie
-    return
 
 
 @app.cell(hide_code=True)
@@ -1115,7 +1183,6 @@ def _(mo):
 
     On garde donc `Conv1D (canaux=16, epochs=30, lr=1e-3, batch_size=64)` sous Protocole B pour le test (entraînement rapide, `< 1 s` par groupe), en notant la limite d'une graine unique et du mélange normalisation/entraînement entre A et B.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -1123,7 +1190,6 @@ def _(mo):
     mo.md(r"""
     ### 5.4. Résultats et analyse
     """)
-    return
 
 
 @app.cell
@@ -1221,7 +1287,6 @@ def _(mo):
     - **Échelle linéaire (1er bloc) :** met en évidence les pics d'erreur les plus forts, mais leur amplitude élevée écrase la lecture fine près du seuil et fait ressortir fortement `Current` en moyenne.
     - **Échelle logarithmique et médiane (2e bloc) :** facilite la lecture des écarts autour du seuil (`0.303`) et réduit l'influence des valeurs extrêmes pour mieux repérer les capteurs impliqués de façon plus régulière.
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -1274,7 +1339,6 @@ def _(
         ),
         _fig,
     ])
-    return
 
 
 @app.cell(hide_code=True)
@@ -1305,7 +1369,6 @@ def _(
         mode="log",
     )
     _fig_log
-    return
 
 
 @app.cell(hide_code=True)
@@ -1325,7 +1388,6 @@ def _(mo):
     | Le deep learning est-il justifié ici ? | Non la PCA (k=10) garde un AP moyen légèrement supérieur sur le test  |
     | Déployable en l'état ? Sinon, que manque-t-il ? | Performance insuffisante : sur valve1 en test, 23 % des anomalies sont manquées (1155 sur 5078) et environ 15 % des fenêtres normales déclenchent une fausse alerte (496 sur 3332). - Résultats instables : l'AP de Conv1D passe de 0.931 en validation à 0.600 en test sur other. - Le protocole B suppose 400 s de fonctionnement sain à chaque démarrage.|
     """)
-    return
 
 
 if __name__ == "__main__":

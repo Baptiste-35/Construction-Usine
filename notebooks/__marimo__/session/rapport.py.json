@@ -1,0 +1,517 @@
+{
+  "version": "1",
+  "metadata": {
+    "marimo_version": "0.26.1",
+    "script_metadata_hash": null
+  },
+  "cells": [
+    {
+      "id": "Hbol",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "MJUe",
+      "code_hash": "b1b5fe4dff0c68c9bddb9962af7eb28c",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"projet-usine-40\">Projet Usine 4.0</h1>\n<h2 id=\"sommaire\">Sommaire</h2>\n<ol>\n<li><a href=\"#1-verification-de-linstallation\">V\u00e9rification de l'installation</a></li>\n<li><a href=\"#2-observation-des-donnees\">Observation des donn\u00e9es</a><ul>\n<li>2.1. <a href=\"#21-neu-det-dataset\">NEU-DET dataset</a></li>\n<li>2.2. <a href=\"#22-skab-dataset\">SKAB dataset</a></li>\n</ul>\n</li>\n<li><a href=\"#3-reconnaitre-les-defauts-neu-det\">Reconna\u00eetre les d\u00e9fauts (NEU-DET)</a><ul>\n<li>3.1. <a href=\"#31-baseline\">Baseline</a></li>\n<li>3.2. <a href=\"#32-modele-de-deep-learning-yolov8n-et-mobilesam\">Mod\u00e8le de deep learning : YOLOv8n et MobileSAM</a></li>\n<li>3.3. <a href=\"#33-comparaisons-de-modeles-et-fiche-de-decision\">Comparaisons de mod\u00e8les et fiche de d\u00e9cision</a></li>\n</ul>\n</li>\n<li><a href=\"#4-apprendre-les-defauts-rares\">Apprendre les d\u00e9fauts rares</a><ul>\n<li>4.1. <a href=\"#41-baseline\">Baseline</a></li>\n<li>4.2. <a href=\"#42-modele-avec-data-augmentation\">Mod\u00e8le avec Data Augmentation</a></li>\n<li>4.3. <a href=\"#43-comparaisons-de-modeles-et-fiche-de-decision\">Comparaisons de mod\u00e8les et fiche de d\u00e9cision</a></li>\n</ul>\n</li>\n<li><a href=\"#5-series-temporelles-maintenance-des-pompes\">S\u00e9ries temporelles - Maintenance des pompes</a><ul>\n<li>5.1. <a href=\"#51-objectif-et-presentation-des-donnees-skab\">Objectif et pr\u00e9sentation des donn\u00e9es SKAB</a></li>\n<li>5.2. <a href=\"#52-la-baseline-classique-pca-et-isolation-forest\">La baseline classique : PCA et Isolation Forest</a></li>\n<li>5.3. <a href=\"#53-lapproche-par-deep-learning-autoencodeur-convolutif-1d\">L'approche par Deep Learning (Autoencodeur Convolutif 1D)</a></li>\n<li>5.4. <a href=\"#54-resultats-et-analyse\">R\u00e9sultats et analyse</a></li>\n<li>5.5. <a href=\"#55-fiche-de-decision\">Fiche de d\u00e9cision</a></li>\n</ul>\n</li>\n<li><a href=\"#6conclusion\">Conclusion</a></li>\n</ol></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "vblA",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "bkHC",
+      "code_hash": "e5eca11c261199768a5305f97c371658",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"2-observation-des-donnees\">2. Observation des donn\u00e9es</h2>\n<h3 id=\"21-neu-det-dataset\">2.1. NEU-DET dataset</h3>\n<span class=\"paragraph\">Le dataset Neu-DET est composo\u00e9 de pairs d'images au format jpg et d'annotations XML qui repr\u00e9sentent les bo\u00eetes YOLO \u00e0 pr\u00e9dire ainsi que leurs classes.</span></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "lEQa",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "PKri",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "Xref",
+      "code_hash": "c642d480076df71e83b235bdae13eeff",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Le dataset Neu-DET est \u00e9quilibr\u00e9 : aucune classe n'est majoritaire (voir ratios des splits plus bas). Cela nous permet d'\u00e9viter dans un premier temps de cr\u00e9er une pipeline d'augmentations des donn\u00e9es.</span></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "SFPL",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "BYtC",
+      "code_hash": "5294ea778c6062ddb0299e98a8cfbca3",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Les images et les bo\u00eetes de Neu-DET sont converties en interne pour en faire des DataLoaders classiques de pytorch ; elles deviennent donc facilement utilisables comme le FashionMNIST (livr\u00e9 avec la biblioth\u00e8que pytorch).</span>\n<span class=\"paragraph\">Avec :</span>\n<ul>\n<li>Forme des tenseurs (3,200,200), \u00e0 savoir que les 3 canaux RGB sont \u00e9gaux pour cr\u00e9er un niveau de gris. On utilise 3 canaux pour pouvoir utiliser ces images directement sur des backbones pr\u00e9-entra\u00een\u00e9s (en test).</li>\n<li>Cl\u00e9s des labels :<ul>\n<li>\"boxes\": objets de type BoundingBoxes avec les coordonn\u00e9es des bo\u00eetes sur l'image (une image peut avoir plusieurs bo\u00eetes)</li>\n<li>\"labels\": le type de d\u00e9fauts parmi \"patches\", \"pitted surface\", \"scratches\"...</li>\n<li>\"image_id\": le lien vers l'image originale</li>\n<li>\"area\": la taille des bo\u00eetes</li>\n</ul>\n</li>\n</ul></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "RGSE",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "Kclp",
+      "code_hash": "b1fc22039773947653e55c4c52deed75",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h4 id=\"analyse-du-dataset\">Analyse du dataset</h4>\n<span class=\"paragraph\">Les images peuvent contenir plusieurs boites repr\u00e9sentant chacune des classes de d\u00e9fauts diff\u00e9rentes. Ainsi, il peut exist\u00e9 un d\u00e9s\u00e9quilibre de classes dans le dataset de base.\nC'est sur cette id\u00e9e que repose le point 4 \"Apprendre les d\u00e9fauts rares\" ou l'on cr\u00e9er artificiellement une classe rare. L'objectif i\u00e7i est de savoir si il existe d\u00e9j\u00e0 des classes rares pour nos mod\u00e8les g\u00e9n\u00e9ralistes.</span></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "emfo",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "Hstk",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "nWHF",
+      "code_hash": "ca01eaad057e9dc6a7093f5cc159fa17",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">On observe aucun d\u00e9s\u00e9quilibre important (ratio max/min &lt; 10), ce qui permet d'utiliser le dataset tel quel et non de d\u00e9j\u00e0 faire de la data augmentation.</span></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "iLit",
+      "code_hash": "e3401ee46b859c87de9912b60d1be37b",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"22-skab-dataset\">2.2. SKAB dataset</h3>\n<span class=\"paragraph\">Le dataset SKAB est une s\u00e9rie temporelle avec n features (valeurs de capteurs a l'instant t) et une feature \"anomalie\".</span></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "ZHCJ",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "ROlb",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "qnkX",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "TqIu",
+      "code_hash": "4ed66a839ce9c058ea61f49d3f53166f",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"3-reconnaitre-les-defauts-neu-det\">3. Reconna\u00eetre les d\u00e9fauts (NEU-DET)</h2>\n<h3 id=\"31-baseline\">3.1 Baseline</h3>\n<span class=\"paragraph\">Section r\u00e9serv\u00e9e aux r\u00e9sultats de la baseline (Histogramme / LBP + SVM).</span></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "Vxnm",
+      "code_hash": "a462e67dde29897cdab53b0e8b5de9b6",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"32-modele-de-deep-learning-yolov8n-et-mobilesam\">3.2 Mod\u00e8le de deep learning : YOLOv8n et MobileSAM</h3>\n<span class=\"paragraph\">Pour d\u00e9tecter et localiser les 6 types de d\u00e9fauts sur les images de Neu-DET, on utilise un mod\u00e8le <strong>YOLOv8n</strong> (3,1 M de param\u00e8tres, 6,5 Mo) entra\u00een\u00e9 sur le split train (1 260 images, <code>imgsz=320</code>, 40 \u00e9poques).</span>\n<span class=\"paragraph\">Quelques choix faits pour l'entra\u00eenement et l'\u00e9valuation :</span>\n<ul>\n<li>Les augmentations de teinte et de saturation (<code>hsv_h</code>, <code>hsv_s</code>) sont d\u00e9sactiv\u00e9es puisque les images sont en niveaux de gris. On garde par contre les retournements (<code>flipud</code>, <code>fliplr</code>) et les variations de luminosit\u00e9 (<code>hsv_v</code>).</li>\n<li>Le seuil de confiance est choisi uniquement sur le jeu de validation pour \u00e9viter toute fuite de donn\u00e9es sur le test. On compare deux seuils : celui qui maximise le score F1, et celui qui minimise un co\u00fbt simple o\u00f9 un d\u00e9faut rat\u00e9 co\u00fbte 5 fois plus cher qu'une fausse alerte (<code>5 * FN + 1 * FP</code>).</li>\n</ul></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "DnEU",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "ulZA",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "ecfG",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "Pvdt",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "ZBYS",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "aLJB",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "nHfw",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "xXTn",
+      "code_hash": "3ce0454f5542b8f83dec3aab1d342186",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"33-comparaisons-de-modeles-et-fiche-de-decision\">3.3 Comparaisons de mod\u00e8les et fiche de d\u00e9cision</h3>\n<h1 id=\"todo-completer-la-baseline-du-tableau\">TODO compl\u00e9ter la baseline du tableau</h1>\n<table>\n<thead>\n<tr>\n<th>Crit\u00e8re</th>\n<th>Baseline (Histogramme/LBP + SVM)</th>\n<th>YOLOv8n (retenu)</th>\n<th>YOLOv8n + MobileSAM</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>Sortie du mod\u00e8le</td>\n<td></td>\n<td>Bo\u00eetes et classes des d\u00e9fauts</td>\n<td>Bo\u00eetes, classes et masques de segmentation</td>\n</tr>\n<tr>\n<td>Score sur le test</td>\n<td></td>\n<td>mAP@0.5 = 0,716 (mAP@0.5:0.95 = 0,391)</td>\n<td>M\u00eame d\u00e9tection que YOLOv8n</td>\n</tr>\n<tr>\n<td>Temps d'inf\u00e9rence</td>\n<td></td>\n<td>0,6 ms d'inf\u00e9rence (1,1 ms total) sur GPU / ~6,4 ms (~155 FPS) sur CPU</td>\n<td>150 \u00e0 400 ms / image sur CPU</td>\n</tr>\n<tr>\n<td>Poids des fichiers</td>\n<td></td>\n<td>6,5 Mo (<code>best.pt</code>)</td>\n<td>+ 39 Mo (<code>mobile_sam.pt</code>)</td>\n</tr>\n<tr>\n<td>Usage retenu</td>\n<td></td>\n<td>Retenu pour la d\u00e9tection temps r\u00e9el</td>\n<td>Utile uniquement pour l'analyse hors-ligne</td>\n</tr>\n</tbody>\n</table>\n<h4 id=\"fiche-de-decision\">Fiche de d\u00e9cision</h4>\n<ul>\n<li>Mod\u00e8le choisi : on retient <strong>YOLOv8n seul</strong> avec le seuil optimis\u00e9 sur le co\u00fbt (<code>5 * FN + 1 * FP</code>), ce qui permet de limiter les d\u00e9fauts non d\u00e9tect\u00e9s.</li>\n<li>Pourquoi ce choix : contrairement \u00e0 une classification globale, YOLO localise chaque d\u00e9faut sur l'image. Il obtient de bons scores sur la validation pour les d\u00e9fauts nets (<code>patches</code> : 0,943, <code>scratches</code> : 0,862) tout en restant l\u00e9ger (6,5 Mo) et rapide m\u00eame sans GPU (~155 FPS sur CPU, 0,6 ms d'inf\u00e9rence sur GPU RTX PRO 2000). MobileSAM ajoute trop de latence et fonctionne mal sur les textures floues.</li>\n<li>Limites et am\u00e9liorations possibles : les classes <code>crazing</code> (AP@0.5 = 0,325 sur la validation) et <code>rolled-in_scale</code> (0,426 sur la validation) restent moins bien d\u00e9tect\u00e9es \u00e0 cause de leurs contours peu marqu\u00e9s. Ajouter plus d'exemples ou utiliser des techniques adapt\u00e9es aux classes difficiles (section 4) pourrait am\u00e9liorer ce point.</li>\n</ul></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "AjVT",
+      "code_hash": "cdc628293d979ee1868815625229ec6d",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"4-apprendre-les-defauts-rares\">4. Apprendre les d\u00e9fauts rares</h2>\n<span class=\"paragraph\">Nous allons maintenant voir comment nous pouvons aider le mod\u00e8le \u00e0 identifier des d\u00e9fauts rares qui n'apparaiteraient que tr\u00e8s peu dans le datase d'entrainement. Dans le dataset que nous \u00e9tudions, nous avons r\u00e9duis le nombre d'apparition de la classe \"pitted_surface\" \u00e0 15 dans les donn\u00e9es d'entrainement.</span>\n<h3 id=\"41-baseline\">4.1. Baseline</h3>\n<span class=\"paragraph\">Dans un premier temps notre baseline sera le mod\u00e8le YOLO s\u00e9lectionn\u00e9 pr\u00e9c\u00e9demment entrain\u00e9 sur le dataset r\u00e9duis.</span></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "pHFh",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "NCOB",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "aqbW",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "TRpd",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "TXez",
+      "code_hash": "69ff0adf95321e022fb4bad4b104a4a1",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"42-modele-avec-data-augmentation\">4.2. Mod\u00e8le avec Data Augmentation</h3></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "dNNg",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "yCnT",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "wlCL",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "kqZH",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "wAgl",
+      "code_hash": "56ddf91783787e0371cbf676309f31e6",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"43-comparaisons-de-modeles-et-fiche-de-decision\">4.3 Comparaisons de mod\u00e8les et fiche de d\u00e9cision</h3></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "rEll",
+      "code_hash": "0ecf369c8fd494ac1628bd4bbf878ac4",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h2 id=\"5-series-temporelles-maintenance-des-pompes\">5. S\u00e9ries temporelles - Maintenance des pompes</h2>\n<h3 id=\"51-objectif-et-presentation-des-donnees-skab\">5.1. Objectif et pr\u00e9sentation des donn\u00e9es SKAB</h3>\n<span class=\"paragraph\">L'objectif est de d\u00e9tecter les anomalies de fonctionnement sur une pompe industrielle \u00e0 partir de plusieurs capteurs (vibrations, courant, pression, temp\u00e9rature, tension, d\u00e9bit) afin d'intervenir avant la panne critique.</span>\n<span class=\"paragraph\"><strong>Les donn\u00e9es (SKAB) :</strong></span>\n<ul>\n<li><strong>Source :</strong> Banc d'essai de pompe \u00e0 eau instrument\u00e9 par 8 capteurs mesur\u00e9s \u00e0 1 Hz (1 mesure/seconde), avec des anomalies r\u00e9elles provoqu\u00e9es et \u00e9tiquet\u00e9es (<code>anomaly</code> <marimo-tex class=\"arithmatex\">||(\\in \\{0, 1\\}||)</marimo-tex>, <code>changepoint</code>).</li>\n<li><strong>Structure :</strong> Le jeu est divis\u00e9 en un enregistrement sain de r\u00e9f\u00e9rence (<code>anomaly-free</code>) et trois groupes d'exp\u00e9riences avec pannes : <code>valve1</code> (16 fichiers), <code>valve2</code> (4 fichiers) et <code>other</code> (14 fichiers).</li>\n<li><strong>D\u00e9coupage et normalisation :</strong><ul>\n<li>Les ensembles de validation (25 %) et de test (75 %) sont s\u00e9par\u00e9s <strong>par fichiers entiers</strong> sans m\u00e9lange al\u00e9atoire (4/12 fichiers pour <code>valve1</code>, 1/3 pour <code>valve2</code>, 3/11 pour <code>other</code>), et chaque exp\u00e9rience est trait\u00e9e s\u00e9quentiellement dans le temps (calibrage sur <code>[:400]</code>, \u00e9valuation sur <code>[400:]</code> en Protocole B).</li>\n<li>La normalisation (centrage-r\u00e9duction) est calcul\u00e9e <strong>uniquement sur les donn\u00e9es d'entra\u00eenement/calibrage</strong> (<code>SKABController.make_splits</code> sur <code>[:400]</code> par fichier en Protocole B, ou sur <code>anomaly-free</code> en Protocole A) puis appliqu\u00e9e \u00e0 la suite \u00e9valu\u00e9e (<code>[400:]</code>).</li>\n<li>Les s\u00e9ries sont d\u00e9coup\u00e9es en fen\u00eatres glissantes de <strong>32 secondes</strong>.</li>\n</ul>\n</li>\n</ul>\n<span class=\"paragraph\">Nous allons regarder deux protocoles d'entrainements:</span>\n<ul>\n<li><strong>Protocole A :</strong> entra\u00eener sur un enregistrement s\u00e9par\u00e9, sans aucune anomalie (anomaly-free).</li>\n<li><strong>Protocole B :</strong> entra\u00eener sur les 400 premi\u00e8res secondes de chaque exp\u00e9rience, avant que l'anomalie ne soit provoqu\u00e9e, et tester sur la suite.</li>\n</ul></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "dGlV",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "SdmI",
+      "code_hash": "2f647da3fdbe76854687e1940a9c1bda",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"52-la-baseline-classique-pca-et-isolation-forest\">5.2. La baseline classique : PCA et Isolation Forest</h3>\n<span class=\"paragraph\">Avant de d\u00e9ployer un r\u00e9seau de neurones, nous construisons une r\u00e9f\u00e9rence sans deep learning capable de d\u00e9tecter des comportements atypiques \u00e0 partir des fen\u00eatres de 32 secondes aplaties (<marimo-tex class=\"arithmatex\">||(32 \\times 8 = 256||)</marimo-tex> variables).\nNous allons:</span>\n<ol>\n<li><strong>Comparer deux approches classiques compl\u00e9mentaires :</strong><ul>\n<li><strong>PCA (erreur de reconstruction lin\u00e9aire) :</strong> apprend les corr\u00e9lations lin\u00e9aires dominantes en r\u00e9gime sain et mesure l'erreur quadratique de reconstruction.</li>\n<li><strong>Isolation Forest (partitionnement non lin\u00e9aire) :</strong> isole les fen\u00eatres atypiques par coupes al\u00e9atoires dans l'espace des capteurs.</li>\n</ul>\n</li>\n<li><strong>Comparer les deux protocoles d'apprentissage (Protocole A vs Protocole B) :</strong> nous testons si l'entra\u00eenement sur le fichier externe <code>anomaly-free</code> (Protocole A) g\u00e9n\u00e9ralise aussi bien qu'un calibrage sur les 400 premi\u00e8res secondes de chaque exp\u00e9rience (Protocole B).</li>\n<li><strong>Explorer les hyperparam\u00e8tres sur la validation :</strong><ul>\n<li>D\u00e9coupage strict par fichiers entiers : 25 % en <strong>validation</strong> (4 fichiers sur <code>valve1</code>, 1 sur <code>valve2</code>, 3 sur <code>other</code>) et 75 % en <strong>test</strong> (12 fichiers sur <code>valve1</code>, 3 sur <code>valve2</code>, 11 sur <code>other</code>).</li>\n<li>Grille test\u00e9e sur <code>valve1</code> (validation) : nombre de composantes <code>n_components</code> <marimo-tex class=\"arithmatex\">||(\\in \\{2, 5, 10, 20\\}||)</marimo-tex> pour la PCA et <code>(n_estimators, max_samples)</code> <marimo-tex class=\"arithmatex\">||(\\in \\{50, 100, 200\\} \\times \\{128, 256,512\\}||)</marimo-tex> pour l'Isolation Forest.</li>\n</ul>\n</li>\n</ol></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "lgWD",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "yOPj",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "fwwy",
+      "code_hash": "50bfb98b6cbdd8d252c29ee6ee563c20",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Nous pouvons observer que le protocole B surpasse le protocole A sur les trois groupes. De plus, le mod\u00e8le PCA \u00e0 k=10 semble mieux performer que l'Isolation Forest sauf pour le <code>valve2</code>.</span>\n<span class=\"paragraph\">Pour le test, nous garderons le <strong>protocole B</strong> avec <strong>PCA (k=10)</strong> et <strong>Isolation Forest (n=100, ms=256)</strong>.</span></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "LJZf",
+      "code_hash": "5d832969521cf865c4edbc56aa35e9b0",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"53-lapproche-par-deep-learning-autoencodeur-convolutif-1d\">5.3. L'approche par Deep Learning (Autoencodeur Convolutif 1D)</h3>\n<span class=\"paragraph\">Les baselines classiques (<code>PCA</code> et <code>Isolation Forest</code>) aplatissent chaque fen\u00eatre de 32s en un vecteur de 256 valeurs ind\u00e9pendantes et perdent la structure temporelle du signal. Nous testons un <strong>Autoencodeur Convolutif 1D</strong> entra\u00een\u00e9 uniquement sur les fen\u00eatres saines .</span>\n<span class=\"paragraph\">Nous allons :</span>\n<ol>\n<li><strong>Tester la taille de l'espace latent (<code>canaux</code> <marimo-tex class=\"arithmatex\">||(\\in \\{4, 8, 16\\}||)</marimo-tex>) et le nombre d'\u00e9poques (<code>epochs</code> <marimo-tex class=\"arithmatex\">||(\\in \\{15, 30\\}||)</marimo-tex>) :</strong><ul>\n<li>Avec 8 capteurs sur 32 pas de temps (256 valeurs), deux convolutions de pas 2 r\u00e9duisent la longueur temporelle \u00e0 <code>8</code> et produisent 2 <marimo-tex class=\"arithmatex\">||(\\times||)</marimo-tex> canaux latents (soit 16 <marimo-tex class=\"arithmatex\">||(\\times||)</marimo-tex> canaux valeurs au goulot d'\u00e9tranglement) :</li>\n<li><code>canaux = 4</code> -&gt; <code>64</code> valeurs latentes (compression <marimo-tex class=\"arithmatex\">||(\\times||)</marimo-tex> 4) ;</li>\n<li><code>canaux = 8</code> -&gt; <code>128</code> valeurs latentes (compression <marimo-tex class=\"arithmatex\">||(\\times||)</marimo-tex> 2) ;</li>\n<li><code>canaux = 16</code> -&gt; <code>256</code> valeurs latentes (compression <marimo-tex class=\"arithmatex\">||(\\times||)</marimo-tex> 1) ;</li>\n<li>Nous testons 15 et 30 \u00e9poques (<code>lr = 1e-3</code>, <code>batch_size = 64</code>)</li>\n</ul>\n</li>\n<li><strong>Comparer les Protocoles A et B</strong> sur les 3 groupes (<code>valve1</code>, <code>valve2</code>, <code>other</code>).</li>\n<li><strong>Comparaison avec la baseline</strong></li>\n</ol></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "urSm",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "jxvo",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "mWxS",
+      "code_hash": "9a533bed5a6d1ca05f0efbaaee2a6f2c",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\"><strong>Graphique de validation avec celle de la baseline c\u00f4te \u00e0 c\u00f4te :</strong></span></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "CcZR",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "YWSi",
+      "code_hash": "2f5fd758d860dd2c27f55b8fb79cc139",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">Sur la validation de <code>valve1</code>, on retient <code>Conv1D (c=8, ep=15)</code> en Protocole A (<code>AP = 0.813</code>) et <code>Conv1D (c=16, ep=30)</code> en Protocole B (<code>AP = 0.935</code>, <code>F1 = 0.856</code>).</span>\n<span class=\"paragraph\">En Protocole B, <code>Conv1D (c=16, ep=30)</code> bat l'Isolation Forest sur <code>valve1</code> et <code>other</code>, reste tr\u00e8s proche de la PCA (<code>~0.01\u20130.02</code> d'\u00e9cart sur une seule graine) et passe derri\u00e8re sur <code>valve2</code> (<code>0.700</code> d'AP).</span>\n<span class=\"paragraph\">On garde donc <code>Conv1D (canaux=16, epochs=30, lr=1e-3, batch_size=64)</code> sous Protocole B pour le test (entra\u00eenement rapide, <code>&lt; 1 s</code> par groupe), en notant la limite d'une graine unique et du m\u00e9lange normalisation/entra\u00eenement entre A et B.</span></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "zlud",
+      "code_hash": "35a5b4ad87c2a392eef8e606e8979303",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"54-resultats-et-analyse\">5.4. R\u00e9sultats et analyse</h3></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "tZnO",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "xvXZ",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "CLip",
+      "code_hash": "cb61c46cbd22a23b47af6ca4808da8d7",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><span class=\"paragraph\">On applique ici le seuil issu de la validation (<code>0.3029</code>) aux scores de test de <code>Conv1D</code> afin d'obtenir un bilan concret (alertes d\u00e9clench\u00e9es, fausses alertes, anomalies manqu\u00e9es) et d'identifier les capteurs les plus sollicit\u00e9s.</span>\n<ul>\n<li><strong>\u00c9chelle lin\u00e9aire (1er bloc) :</strong> met en \u00e9vidence les pics d'erreur les plus forts, mais leur amplitude \u00e9lev\u00e9e \u00e9crase la lecture fine pr\u00e8s du seuil et fait ressortir fortement <code>Current</code> en moyenne.</li>\n<li><strong>\u00c9chelle logarithmique et m\u00e9diane (2e bloc) :</strong> facilite la lecture des \u00e9carts autour du seuil (<code>0.303</code>) et r\u00e9duit l'influence des valeurs extr\u00eames pour mieux rep\u00e9rer les capteurs impliqu\u00e9s de fa\u00e7on plus r\u00e9guli\u00e8re.</li>\n</ul></span>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "YECM",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "cEAS",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "iXej",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    },
+    {
+      "id": "EJmg",
+      "code_hash": "247e41ae8119bedbe601418f975cf349",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h3 id=\"55-fiche-de-decision\">5.5 Fiche de d\u00e9cision</h3>\n<table>\n<thead>\n<tr>\n<th>Rubrique</th>\n<th>Votre r\u00e9ponse</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>Probl\u00e8me m\u00e9tier</td>\n<td>D\u00e9tection d'anomalies sur une pompe \u00e0 eau industrielle</td>\n</tr>\n<tr>\n<td>Baseline classique et son score</td>\n<td>PCA (k=10) et Isolation Forest (n=100, ms=256)</td>\n</tr>\n<tr>\n<td>Mod\u00e8le retenu et pourquoi</td>\n<td>Autoencodeur Conv1D (canaux=16, epochs=30, lr=1e-3, batch_size=64) sous Protocole B car c'est la config la plus performante en validation sur valve1 (AP = 0.935, F1 = 0.856) et le meilleur mod\u00e8le en test sur valve1 (AP = 0.886, F1 = 0.841).</td>\n</tr>\n<tr>\n<td>M\u00e9trique principale et score obtenu</td>\n<td>AP , Conv1D (c=16, ep=30) avec 0.782 d'AP moyen sur les 3 groupes.</td>\n</tr>\n<tr>\n<td>Seuil ou r\u00e9glage retenu, justification m\u00e9tier</td>\n<td>Hyperparam\u00e8tres choisis sur la validation de valve1 (canaux=16, epochs=30, lr=1e-3, batch_size=64), et seuil d'alerte (0.3029) issu de la validation de valve1 en Protocole B</td>\n</tr>\n<tr>\n<td>Co\u00fbt (annotation, entra\u00eenement, inf\u00e9rence, mat\u00e9riel)</td>\n<td>1 \u00e0 2 secondes d'entrainement</td>\n</tr>\n<tr>\n<td>Principaux cas d'\u00e9chec</td>\n<td>Baisse de performance sur le groupe other en test et retrait face \u00e0 Isolation Forest et PCA sur valve2 en test</td>\n</tr>\n<tr>\n<td>Le deep learning est-il justifi\u00e9 ici ?</td>\n<td>Non la PCA (k=10) garde un AP moyen l\u00e9g\u00e8rement sup\u00e9rieur sur le test</td>\n</tr>\n<tr>\n<td>D\u00e9ployable en l'\u00e9tat ? Sinon, que manque-t-il ?</td>\n<td>Performance insuffisante : sur valve1 en test, 23 % des anomalies sont manqu\u00e9es (1155 sur 5078) et environ 15 % des fen\u00eatres normales d\u00e9clenchent une fausse alerte (496 sur 3332). - R\u00e9sultats instables : l'AP de Conv1D passe de 0.931 en validation \u00e0 0.600 en test sur other. - Le protocole B suppose 400 s de fonctionnement sain \u00e0 chaque d\u00e9marrage.</td>\n</tr>\n</tbody>\n</table></span>"
+          }
+        }
+      ],
+      "console": []
+    }
+  ]
+}
