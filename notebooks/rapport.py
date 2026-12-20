@@ -212,7 +212,7 @@ def _(mo):
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _():
     import json
 
@@ -255,7 +255,13 @@ def _(mo):
 
 
 @app.cell(hide_code=True)
-def _(bouton_pipeline_yolo, dossier_run, executer_pipeline_detection, json, mo):
+def _(
+    bouton_pipeline_yolo,
+    dossier_run,
+    executer_pipeline_detection,
+    json,
+    mo,
+):
     if bouton_pipeline_yolo.value:
         with mo.status.spinner(
             title="Exécution de la pipeline YOLOv8n + MobileSAM en cours...",
@@ -360,21 +366,21 @@ def _(bilan_yolo_neu, mo, plt):
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(mo):
     bouton_yolo_sam = mo.ui.run_button(label="Tester la segmentation fine : YOLO + MobileSAM")
     bouton_yolo_sam
     return (bouton_yolo_sam,)
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(
     bilan_yolo_neu,
     bouton_yolo_sam,
     charger_modele_neu,
+    evaluer_yolo_plus_sam,
     mo,
     plt,
-    evaluer_yolo_plus_sam,
 ):
     if bouton_yolo_sam.value and bilan_yolo_neu is not None:
         _seuil_sam = bilan_yolo_neu["seuils"].get("seuil_cout_min", 0.30)
@@ -414,7 +420,8 @@ def _(
     _sortie_sam
     return
 
-@app.cell
+
+@app.cell(hide_code=True)
 def _(
     bilan_yolo_neu,
     charger_modele_neu,
@@ -446,6 +453,7 @@ def _(
         _visuel_test = mo.md("Lancez d'abord le pipeline (`uv run python -m construction_usine`) pour voir un exemple.")
     _visuel_test
     return
+
 
 @app.cell(hide_code=True)
 def _(mo):
