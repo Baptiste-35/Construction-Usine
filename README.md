@@ -1,7 +1,6 @@
 # Projet Deep Learning — Usine 4.0
 
 [![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org/get-started/locally/)
-[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black)](https://huggingface.co/)
 
 [![Python](https://img.shields.io/badge/python-%3E%3D3.11-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/downloads/)
 [![uv](https://img.shields.io/badge/uv-package%20manager-DE5FE9?style=flat-square&logo=uv&logoColor=white)](https://docs.astral.sh/uv/getting-started/installation/)
@@ -33,7 +32,6 @@ Le projet est présenté sous forme d'un rapport interactif Marimo couvrant la d
 - YOLOv8n & MobileSAM (Ultralytics), OpenCV
 - Marimo
 - `pytest`
-- `huggingface_hub`
 
 **Besoin d'installer `uv` ?** Voir le [guide d'installation officiel](https://docs.astral.sh/uv/getting-started/installation/).
 
