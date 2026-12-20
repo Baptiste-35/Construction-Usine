@@ -273,25 +273,27 @@ def _(mo):
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _():
     import json
+
     import matplotlib.pyplot as plt
+
     from construction_usine.detection.yolo_sam_pipeline import (
         charger_modele_neu,
         dossier_run,
         evaluer_yolo_plus_sam,
+        executer_pipeline_detection,
         preparer_dataset_yolo,
         visualiser_predictions_image,
     )
 
-    _run_dir = dossier_run("neu_yolov8n")
-    _json_path = _run_dir / "bilan_yolo_sam.json"
-    bilan_yolo_neu = json.loads(_json_path.read_text(encoding="utf-8")) if _json_path.exists() else None
     return (
-        bilan_yolo_neu,
         charger_modele_neu,
+        dossier_run,
         evaluer_yolo_plus_sam,
+        executer_pipeline_detection,
+        json,
         plt,
         preparer_dataset_yolo,
         visualiser_predictions_image,
@@ -299,11 +301,76 @@ def _():
 
 
 @app.cell(hide_code=True)
+def _(dossier_run, mo):
+    _poids_best = dossier_run("neu_yolov8n") / "weights" / "best.pt"
+    _statut = (
+        f"Modèle entraîné détecté (`{_poids_best.name}`) : le bouton **Lancer** ignore l'entraînement "
+        "et réévalue les poids existants."
+        if _poids_best.exists()
+        else "Aucun modèle entraîné détecté : le bouton **Lancer** entraînera YOLOv8n."
+    )
+    bouton_pipeline_yolo = mo.ui.run_button(
+        label="Lancer la pipeline YOLOv8n + MobileSAM",
+    )
+    bouton_reentrainer_yolo = mo.ui.run_button(
+        label="Réentraîner YOLOv8n (forcer)",
+        kind="warn",
+        tooltip="Force un nouvel entraînement même si best.pt existe déjà dans ./models/.",
+    )
+    mo.vstack([
+        mo.hstack([bouton_pipeline_yolo, bouton_reentrainer_yolo], justify="start"),
+        mo.md(
+            f"{_statut}\n\n"
+            "*Télécharge `yolov8n.pt` et `mobile_sam.pt` dans `./models/` "
+            "s'ils ne sont pas encore présents.*"
+        ),
+    ])
+    return bouton_pipeline_yolo, bouton_reentrainer_yolo
+
+
+@app.cell(hide_code=True)
+def _(
+    bouton_pipeline_yolo,
+    bouton_reentrainer_yolo,
+    dossier_run,
+    executer_pipeline_detection,
+    json,
+    mo,
+):
+    _lancer = bouton_pipeline_yolo.value
+    _forcer = bouton_reentrainer_yolo.value
+
+    if _lancer or _forcer:
+        _titre = (
+            "Réentraînement forcé de YOLOv8n + évaluation MobileSAM..."
+            if _forcer
+            else "Exécution de la pipeline YOLOv8n + MobileSAM en cours..."
+        )
+        with mo.status.spinner(
+            title=_titre,
+            subtitle="Téléchargement des poids manquants dans ./models/ puis exécution.",
+        ):
+            executer_pipeline_detection(
+                epochs=40,
+                imgsz=320,
+                modele_base="yolov8n.pt",
+                nom_run="neu_yolov8n",
+                forcer_entrainement=_forcer,
+            )
+
+    _json_path = dossier_run("neu_yolov8n") / "bilan_yolo_sam.json"
+    bilan_yolo_neu = json.loads(_json_path.read_text(encoding="utf-8")) if _json_path.exists() else None
+    return (bilan_yolo_neu,)
+
+
+@app.cell(hide_code=True)
 def _(bilan_yolo_neu, mo, plt):
     if bilan_yolo_neu is None:
         _contenu_yolo = mo.callout(
             mo.md(
-                "Fichier `bilan_yolo_sam.json` introuvable. Lancer d'abord `uv run python -m construction_usine`."
+                "Fichier `bilan_yolo_sam.json` introuvable dans `./models/yolo_runs/neu_yolov8n/`. "
+                "Cliquez sur **Lancer la pipeline YOLOv8n + MobileSAM** ci-dessus "
+                "(ou exécutez `uv run python -m construction_usine` en option)."
             ),
             kind="warn",
         )
@@ -383,14 +450,14 @@ def _(bilan_yolo_neu, mo, plt):
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(mo):
     bouton_yolo_sam = mo.ui.run_button(label="Tester la segmentation fine : YOLO + MobileSAM")
     bouton_yolo_sam
     return (bouton_yolo_sam,)
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(
     bilan_yolo_neu,
     bouton_yolo_sam,
@@ -438,38 +505,219 @@ def _(
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(
     bilan_yolo_neu,
     charger_modele_neu,
     mo,
     plt,
     preparer_dataset_yolo,
-    visualiser_predictions_image,
 ):
-    if bilan_yolo_neu is not None:
-        _, _splits, _ = preparer_dataset_yolo()
-        _chemin_image = _splits["test"][0]  # remplace par n'importe quel chemin d'image
-        _seuil = bilan_yolo_neu["seuils"].get("seuil_cout_min", 0.30)
-        _img_annotee = visualiser_predictions_image(
-            _chemin_image,
-            modele_yolo=charger_modele_neu("neu_yolov8n"),
-            conf=_seuil,
-            imgsz=320,
-        )
-        _fig_test, _ax = plt.subplots(figsize=(4.5, 4.5))
-        _ax.imshow(_img_annotee)
-        _ax.set_title(_chemin_image.name, fontsize=9)
+    from pathlib import Path
+
+    import matplotlib.patches as mpatches
+    from PIL import Image
+
+    from construction_usine.detection.metriques import evaluer_detections
+
+    def _dessiner_boites(_ax, _img, _boites, _couleur, _titre):
+        _ax.imshow(_img)
+        _ax.set_title(_titre, fontsize=8.5)
         _ax.axis("off")
-        _fig_test.tight_layout()
-        _visuel_test = mo.vstack([
-            mo.md("#### Exemple de détection sur une image de test"),
-            _fig_test,
-        ])
+        for _box, _texte in _boites:
+            _x1, _y1, _x2, _y2 = _box
+            _ax.add_patch(
+                mpatches.Rectangle(
+                    (_x1, _y1),
+                    _x2 - _x1,
+                    _y2 - _y1,
+                    fill=False,
+                    edgecolor=_couleur,
+                    linewidth=1.5,
+                )
+            )
+            _en_bas = _y1 < 16
+            _ax.text(
+                _x1 + 1,
+                _y1 + 2 if _en_bas else _y1 - 2,
+                _texte,
+                color="white",
+                fontsize=6.5,
+                va="top" if _en_bas else "bottom",
+                clip_on=True,
+                bbox={"facecolor": _couleur, "alpha": 0.78, "pad": 1.0, "edgecolor": "none"},
+            )
+
+    if bilan_yolo_neu is None:
+        _visuel_test = mo.md(
+            "Cliquez d'abord sur **Lancer la pipeline YOLOv8n + MobileSAM** ci-dessus "
+            "(ou exécutez `uv run python -m construction_usine` en option) pour afficher "
+            "l'analyse visuelle des erreurs."
+        )
     else:
-        _visuel_test = mo.md("Lancez d'abord le pipeline (`uv run python -m construction_usine`) pour voir un exemple.")
+        _, _splits, _ = preparer_dataset_yolo()
+        _chemins_test = [str(_p) for _p in _splits["test"]]
+        _seuil = bilan_yolo_neu["seuils"].get("seuil_cout_min", 0.30)
+        _modele = charger_modele_neu("neu_yolov8n")
+
+        _resultats_img = []
+        for _res in _modele.predict(
+            source=_chemins_test, conf=_seuil, imgsz=320, stream=True, verbose=False
+        ):
+            _chemin = Path(_res.path)
+            _label_path = _chemin.parents[2] / "labels" / "test" / f"{_chemin.stem}.txt"
+            if not _label_path.exists():
+                continue
+
+            _h, _w = _res.orig_shape
+            _noms = _res.names
+
+            # Vérité terrain (format YOLO normalisé : cls xc yc bw bh)
+            _gt = []
+            for _ligne in _label_path.read_text(encoding="utf-8").splitlines():
+                _morceaux = _ligne.strip().split()
+                if len(_morceaux) != 5:
+                    continue
+                _cls_id = int(_morceaux[0])
+                _xc, _yc, _bw, _bh = map(float, _morceaux[1:])
+                _gt.append((
+                    _cls_id,
+                    [
+                        (_xc - _bw / 2) * _w,
+                        (_yc - _bh / 2) * _h,
+                        (_xc + _bw / 2) * _w,
+                        (_yc + _bh / 2) * _h,
+                    ],
+                ))
+
+            _preds = list(
+                zip(
+                    [int(_c) for _c in _res.boxes.cls.cpu().tolist()],
+                    _res.boxes.xyxy.cpu().tolist(),
+                    _res.boxes.conf.cpu().tolist(),
+                    strict=True,
+                )
+            )
+
+            _classes_presentes = {_c for _c, _ in _gt} | {_c for _c, _, _ in _preds}
+            _tp, _fp, _fn = 0, 0, 0
+            for _cls_id in _classes_presentes:
+                _preds_cls = [(_box, _conf) for _c, _box, _conf in _preds if _c == _cls_id]
+                _gt_cls = [_box for _c, _box in _gt if _c == _cls_id]
+                _res_cls = evaluer_detections(_preds_cls, _gt_cls, seuil_iou=0.5)
+                _tp += _res_cls["tp"]
+                _fp += _res_cls["fp"]
+                _fn += _res_cls["fn"]
+
+            _resultats_img.append({
+                "chemin": _chemin,
+                "noms": _noms,
+                "gt": _gt,
+                "preds": _preds,
+                "tp": _tp,
+                "fp": _fp,
+                "fn": _fn,
+                "classes_gt": {_noms[_g[0]] for _g in _gt},
+            })
+
+        _selections = [
+            ("Plus de défauts manqués (FN)", None, lambda _d: (_d["fn"], _d["fp"])),
+            ("Plus de fausses alertes (FP)", None, lambda _d: (_d["fp"], _d["fn"])),
+            ("Limite sur crazing", "crazing", lambda _d: (_d["fn"] + _d["fp"], _d["fn"])),
+            (
+                "Limite sur rolled-in_scale",
+                "rolled-in_scale",
+                lambda _d: (_d["fn"] + _d["fp"], _d["fn"]),
+            ),
+        ]
+        _deja_vues = set()
+        _cas = []
+        for _motif, _classe_cible, _cle in _selections:
+            _candidats = [
+                _d
+                for _d in _resultats_img
+                if _d["chemin"] not in _deja_vues
+                and (_d["fn"] + _d["fp"] > 0)
+                and (_classe_cible is None or _classe_cible in _d["classes_gt"])
+            ]
+            if _candidats:
+                _choisi = max(_candidats, key=_cle)
+                _deja_vues.add(_choisi["chemin"])
+                _cas.append((_motif, _choisi))
+
+        if not _cas:
+            _visuel_test = mo.callout(
+                mo.md("Impossible de charger les annotations `labels/test/` pour comparer."),
+                kind="warn",
+            )
+        else:
+            _fig_err, _axes_err = plt.subplots(
+                len(_cas), 2, figsize=(7.6, 3.1 * len(_cas)), squeeze=False
+            )
+            for _idx, (_motif, _item) in enumerate(_cas):
+                _img = Image.open(_item["chemin"]).convert("RGB")
+                _noms = _item["noms"]
+                _boites_gt = [(_box, _noms[_c]) for _c, _box in _item["gt"]]
+                _boites_pred = [
+                    (_box, f"{_noms[_c]} {_conf:.2f}") for _c, _box, _conf in _item["preds"]
+                ]
+                _dessiner_boites(
+                    _axes_err[_idx, 0],
+                    _img,
+                    _boites_gt,
+                    "#16a34a",
+                    f"{_item['chemin'].name} — Vérité terrain ({len(_boites_gt)} boîtes)",
+                )
+                _dessiner_boites(
+                    _axes_err[_idx, 1],
+                    _img,
+                    _boites_pred,
+                    "#dc2626",
+                    f"{_motif} (TP={_item['tp']}, FP={_item['fp']}, FN={_item['fn']})",
+                )
+            _fig_err.tight_layout()
+
+            _note_seuil = (
+                f"Avec un seuil bas (`{_seuil:.2f}`), le modèle limite les défauts manqués mais "
+                "laisse passer davantage de boîtes peu confiantes : pour un usage opérateur, "
+                "remonter légèrement le seuil ou durcir le filtrage des boîtes qui se "
+                "chevauchent (NMS) peut réduire le bruit visuel."
+                if _seuil < 0.25
+                else f"Au seuil retenu (`{_seuil:.2f}`), le compromis entre défauts manqués et "
+                "boîtes en trop dépend directement du réglage de confiance et du filtrage NMS."
+            )
+
+            _visuel_test = mo.vstack([
+                mo.md(
+                    "#### Analyse des limites : vérité terrain vs prédictions (split test)\n\n"
+                    f"Ces {len(_cas)} images montrent des **cas extrêmes** du split test "
+                    "(et non la performance moyenne du modèle). Elles sont sélectionnées "
+                    f"automatiquement au seuil retenu (`{_seuil:.2f}`, fixé sur la validation) "
+                    "avec un appariement strict à `IoU >= 0.5` :\n\n"
+                    "- **Plus de défauts manqués (`FN`)** : vérifier si le modèle rate "
+                    "vraiment le défaut ou s'il l'encadre simplement autrement.\n"
+                    "- **Plus de fausses alertes (`FP`)** : montrer les boîtes en trop "
+                    "(doublons, sur-découpage ou fausses détections).\n"
+                    "- **Pires cas sur `crazing` et `rolled-in_scale`** : illustrer "
+                    "concrètement les limites sur ces classes à texture diffuse, souvent "
+                    "plus difficiles à délimiter.\n\n"
+                    "*Vert : boîtes annotées (vérité terrain) · Rouge : boîtes prédites par "
+                    "YOLOv8n (avec leur score de confiance).*"
+                ),
+                _fig_err,
+                mo.md(
+                    "**Résumé :** sur les textures diffuses (`pitted_surface`, "
+                    "`crazing`, `rolled-in_scale`), le découpage exact d'une boîte est ambigu "
+                    "et pénalise fortement l'`IoU >= 0.5` (une fusion ou une fragmentation de "
+                    "boîtes crée des `FP` et `FN` même quand le défaut est repéré ; une mesure "
+                    "au niveau de l'image entière serait plus favorable). "
+                    + _note_seuil
+                ),
+            ])
+
     _visuel_test
     return
+
 
 
 @app.cell(hide_code=True)
@@ -477,13 +725,14 @@ def _(mo):
     mo.md(r"""
     ### 3.3 Comparaisons de modèles et fiche de décision
 
+    #TODO compléter la baseline du tableau
     | Critère | Baseline (Histogramme/LBP + SVM) | YOLOv8n (retenu) | YOLOv8n + MobileSAM |
     |---|---|---|---|
-    | Sortie du modèle | Classe globale de l'image | Boîtes et classes des défauts | Boîtes, classes et masques de segmentation |
-    | Score sur le test | À compléter avec la baseline | mAP@0.5 = 0,716 (mAP@0.5:0.95 = 0,391) | Même détection que YOLOv8n |
-    | Temps d'inférence | À compléter | 0,6 ms d'inférence (1,1 ms total) sur GPU / ~6,4 ms (~155 FPS) sur CPU | 150 à 400 ms / image sur CPU |
-    | Poids des fichiers | Quelques Ko | 6,5 Mo (`best.pt`) | + 39 Mo (`mobile_sam.pt`) |
-    | Usage retenu | Non retenu (pas de localisation) | Retenu pour la détection temps réel | Utile uniquement pour l'analyse hors-ligne |
+    | Sortie du modèle |  | Boîtes et classes des défauts | Boîtes, classes et masques de segmentation |
+    | Score sur le test |  | mAP@0.5 = 0,716 (mAP@0.5:0.95 = 0,391) | Même détection que YOLOv8n |
+    | Temps d'inférence |  | 0,6 ms d'inférence (1,1 ms total) sur GPU / ~6,4 ms (~155 FPS) sur CPU | 150 à 400 ms / image sur CPU |
+    | Poids des fichiers |  | 6,5 Mo (`best.pt`) | + 39 Mo (`mobile_sam.pt`) |
+    | Usage retenu |  | Retenu pour la détection temps réel | Utile uniquement pour l'analyse hors-ligne |
 
     #### Fiche de décision
 

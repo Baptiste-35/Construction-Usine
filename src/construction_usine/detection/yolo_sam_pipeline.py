@@ -25,8 +25,36 @@ def _get_cfg() -> dict:
     return ConfigController.get_config().cfg
 
 
+def dossier_modeles() -> Path:
+    """Retourne (et crée si besoin) le dossier de stockage des modèles.
+
+    Returns:
+        Path: Chemin vers le dossier models à la racine du projet.
+    """
+    cfg = _get_cfg()
+    chemin = ROOT / cfg["local_paths"].get("models_dir", "models")
+    chemin.mkdir(parents=True, exist_ok=True)
+    return chemin
+
+
+def _chemin_modele_base(nom_ou_chemin: str) -> Path:
+    """Résout un nom de poids pré-entraîné vers le dossier models/.
+
+    Args:
+        nom_ou_chemin (str): Nom de fichier (ex. yolov8n.pt) ou chemin explicite.
+
+    Returns:
+        Path: Chemin cible sous models/ si seul le nom est fourni, sinon le chemin tel quel.
+    """
+    p = Path(nom_ou_chemin)
+    if not p.is_absolute() and len(p.parts) == 1:
+        return dossier_modeles() / p.name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    return p
+
+
 def dossier_run(nom_run: str = "neu_yolov8n") -> Path:
-    """Retourne le dossier de sauvegarde d'un entraînement YOLO.
+    """Retourne le dossier de sauvegarde d'un entraînement YOLO sous models/.
 
     Args:
         nom_run (str, optional): Nom du dossier d'entraînement.
@@ -34,8 +62,7 @@ def dossier_run(nom_run: str = "neu_yolov8n") -> Path:
     Returns:
         Path: Chemin vers le dossier du run.
     """
-    cfg = _get_cfg()
-    return ROOT / cfg["local_paths"]["processed_dir"] / "yolo_runs" / nom_run
+    return dossier_modeles() / "yolo_runs" / nom_run
 
 
 def boite_xyxy_vers_yolo(
@@ -298,7 +325,7 @@ def entrainer_yolo_neu(
     config_yaml, _, _ = preparer_dataset_yolo()
     run_dir = dossier_run(nom_run)
     params = _params_entrainement(config_yaml, run_dir, epochs, imgsz, nom_run, cfg["App"]["datasets"]["seed"])
-    modele = YOLO(modele_base)
+    modele = YOLO(str(_chemin_modele_base(modele_base)))
     t0 = time.perf_counter()
     modele.train(**params)
     duree = time.perf_counter() - t0
@@ -669,7 +696,7 @@ def evaluer_yolo_plus_sam(
     """
     _, splits, classes = preparer_dataset_yolo()
     echantillons = _selectionner_echantillons_par_classe(splits["test"], classes)
-    sam = SAM(modele_sam)
+    sam = SAM(str(_chemin_modele_base(modele_sam)))
     visuels, temps_yolo, temps_sam = [], [], []
     for nom_classe in classes:
         if nom_classe not in echantillons:
@@ -687,20 +714,32 @@ def evaluer_yolo_plus_sam(
 
 
 def executer_pipeline_detection(
-    epochs: int = 40, imgsz: int = 320, modele_base: str = "yolov8n.pt", nom_run: str = "neu_yolov8n"
+    epochs: int = 40,
+    imgsz: int = 320,
+    modele_base: str = "yolov8n.pt",
+    nom_run: str = "neu_yolov8n",
+    forcer_entrainement: bool = False,
 ) -> Path:
-    """Lance l'entraînement, l'évaluation et sauvegarde bilan_yolo_sam.json.
+    """Exécute la pipeline YOLO + MobileSAM et sauvegarde bilan_yolo_sam.json.
+
+    Réutilise `weights/best.pt` s'il existe déjà sous `models/`, sauf si
+    `forcer_entrainement` vaut True.
 
     Args:
         epochs (int, optional): Nombre d'époques d'entraînement.
         imgsz (int, optional): Résolution des images.
         modele_base (str, optional): Poids pré-entraînés de départ.
         nom_run (str, optional): Nom du dossier de sauvegarde.
+        forcer_entrainement (bool, optional): Force le réentraînement même si `best.pt` existe.
 
     Returns:
         Path: Chemin vers le fichier bilan_yolo_sam.json généré.
     """
-    entrainer_yolo_neu(epochs=epochs, imgsz=imgsz, modele_base=modele_base, nom_run=nom_run)
+    poids_best = dossier_run(nom_run) / "weights" / "best.pt"
+    if forcer_entrainement or not poids_best.exists():
+        entrainer_yolo_neu(epochs=epochs, imgsz=imgsz, modele_base=modele_base, nom_run=nom_run)
+    else:
+        LOGGER.info("Poids existants détectés (%s) : entraînement ignoré.", poids_best)
     modele = charger_modele_neu(nom_run)
     bilan_seuils = analyser_seuils_et_tester(modele, imgsz=imgsz, seuil_iou=0.5, cout_fn=5.0, cout_fp=1.0)
     bilan_sam = evaluer_yolo_plus_sam(modele, conf=bilan_seuils["seuil_cout_min"], imgsz=imgsz)
