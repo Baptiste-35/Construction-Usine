@@ -34,12 +34,6 @@ def _():
         tracer_diagnostic,
     )
 
-    from construction_usine.detection.data_augmentation import (
-        executer_pipeline_reduced,
-        executer_pipeline_augmented,
-        afficher_metriques
-    )
-
     from construction_usine.maintenance_pompe.pompe_evaluation_test import (
         construire_tableau_moyennes_test,
         evaluer_groupe_test,
@@ -68,15 +62,12 @@ def _():
         PROTO_B,
         Path,
         SKABController,
-        afficher_metriques,
         calculer_bilan_detection,
         config,
         construire_tableau_moyennes_test,
         entrainer_ae,
         evaluer_groupe_test,
         evaluer_scores,
-        executer_pipeline_augmented,
-        executer_pipeline_reduced,
         load_skab_dataset,
         mo,
         predire_erreurs_ae,
@@ -767,6 +758,22 @@ def _(mo):
     """)
 
 
+@app.cell
+def _():
+
+    from construction_usine.detection.data_augmentation import (
+        executer_pipeline_reduced,
+        executer_pipeline_augmented,
+        afficher_metriques
+    )
+
+    return (
+        afficher_metriques,
+        executer_pipeline_augmented,
+        executer_pipeline_reduced,
+    )
+
+
 @app.cell(hide_code=True)
 def _(mo):
     button_data_reduced = mo.ui.run_button(label="Lancer l'entrainement de Yolo sur le dataset réduit")
@@ -802,6 +809,13 @@ def _(
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    Dans un premier temps le script d'entrainement fait bien appel au dataset avec le nombre d'occurence de "pitted_surface" réduit à 15. Cependant les résultats sont bien trop faibles pour
+    """)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     ###4.2. Modèle avec Data Augmentation
     """)
 
@@ -816,7 +830,7 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(button_data_augmented, executer_pipeline_augmented):
     if button_data_augmented.value:
-        results_augmented, duree_augmented = executer_pipeline_augmented("pitted_surface", epochs = 1)
+        results_augmented, duree_augmented = executer_pipeline_augmented("pitted_surface", epochs = 40)
     return duree_augmented, results_augmented
 
 
@@ -842,6 +856,11 @@ def _(mo):
     mo.md(r"""
     ### 4.3 Comparaisons de modèles et fiche de décision
     """)
+
+
+@app.cell(hide_code=True)
+def _():
+    return
 
 
 @app.cell(hide_code=True)

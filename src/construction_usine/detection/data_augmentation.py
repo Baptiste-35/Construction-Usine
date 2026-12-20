@@ -1,23 +1,20 @@
-import copy
+import torch
 import logging
 import shutil
-from pathlib import Path
-import gc
 import time
-import numpy as np
-import torch
 import yaml
-from PIL import Image
-from torch.utils.data import ConcatDataset, Dataset
-from torchvision import tv_tensors
-from torchvision.transforms.v2 import functional as F
+import numpy as np
+from torch.utils.data import Dataset
 from ultralytics import YOLO
-
+from torchvision.transforms import v2 as T
 from construction_usine.data_loader.data_controller import DataLoader, load_imbalanced_neu
+from construction_usine.data_loader.neu_dataloader import NEUDETController
 from construction_usine.data_loader.objects.DataSampler import DataSampler
-from construction_usine.detection.metriques import evaluer_detections
 from construction_usine.tools.config import ROOT, ConfigController
 from construction_usine.detection.yolo_sam_pipeline import evaluer_ap_par_classe
+from PIL import Image
+import gc
+from pathlib import Path
 
 LOGGER = logging.getLogger(__name__)
 
@@ -30,274 +27,58 @@ def dossier_run(nom_run: str = "neu_yolov8n") -> Path:
     cfg = _get_cfg()
     return ROOT / cfg["local_paths"]["processed_dir"] / "yolo_runs" / nom_run
 
-class _DatasetMemoire(Dataset):
-    """Dataset PyTorch minimal stockant les paires (image, target) augmentées."""
+class OversampledClassAug(Dataset):
+    def __init__(self, base_ds, aug, target_class, factor=3, labels_per_image=None):
+        """
+        factor : multiplicateur du nombre d'images contenant la classe cible
+                 (factor=3 -> chaque image apparait 3 fois par epoque)
+        labels_per_image : liste de tenseurs de labels (évite de charger les images)
+        """
+        self.base_ds = base_ds
+        self.aug = aug
+        self.target_class = target_class
 
-    def __init__(self, echantillons: list[tuple[tv_tensors.Image, dict]]) -> None:
-        self._echantillons = echantillons
+        if labels_per_image is None:
+            labels_per_image = [base_ds[i][1]["labels"] for i in range(len(base_ds))]
 
-    def __len__(self) -> int:
-        return len(self._echantillons)
+        # (indice_image, est_une_copie_augmentee)
+        self.index_map = []
+        for i, labels in enumerate(labels_per_image):
+            self.index_map.append((i, False))                 # l'original
+            if (labels == target_class).any():
+                self.index_map.extend([(i, True)] * (factor - 1))  # les copies
 
-    def __getitem__(self, idx: int) -> tuple[tv_tensors.Image, dict]:
-        return self._echantillons[idx]
+    def __len__(self):
+        return len(self.index_map)
 
-def _appliquer_geom(
-    img: tv_tensors.Image,
-    boites: tv_tensors.BoundingBoxes,
-    op: str,
-) -> tuple[tv_tensors.Image, tv_tensors.BoundingBoxes]:
-    """Applique une transformation géométrique à un tv_tensors.Image et ses boîtes XYXY."""
-    h, w = img.shape[-2], img.shape[-1]
-    nouveau_canvas = (h, w)
-
-    if op == "flip_h":
-        img_aug = torch.flip(img, dims=[-1])
-    elif op == "flip_v":
-        img_aug = torch.flip(img, dims=[-2])
-    elif op == "rot_90":
-        img_aug = torch.rot90(img, k=1, dims=[-2, -1])
-        nouveau_canvas = (w, h)
-    elif op == "rot_180":
-        img_aug = torch.rot90(img, k=2, dims=[-2, -1])
-    elif op == "rot_270":
-        img_aug = torch.rot90(img, k=3, dims=[-2, -1])
-        nouveau_canvas = (w, h)
-    else:
-        return tv_tensors.Image(img.clone()), tv_tensors.BoundingBoxes(
-            boites.clone(), format=boites.format, canvas_size=boites.canvas_size
-        )
-
-    if boites.numel() == 0:
-        boites_aug = boites.clone()
-    else:
-        x1, y1, x2, y2 = boites.unbind(-1)
-        if op == "flip_h":
-            coords = (w - x2, y1, w - x1, y2)
-        elif op == "flip_v":
-            coords = (x1, h - y2, x2, h - y1)
-        elif op == "rot_90":
-            coords = (y1, w - x2, y2, w - x1)
-        elif op == "rot_180":
-            coords = (w - x2, h - y2, w - x1, h - y1)
-        else:  # rot_270
-            coords = (h - y2, x1, h - y1, x2)
-        boites_aug = torch.stack(coords, dim=-1)
-
-    return (
-        tv_tensors.Image(img_aug),
-        tv_tensors.BoundingBoxes(
-            boites_aug,
-            format=tv_tensors.BoundingBoxFormat.XYXY,
-            canvas_size=nouveau_canvas,
-        ),
-    )
-
-def _resoudre_classe_id(loader: tuple, dataset: Dataset, classe: str) -> int | None:
-    """Résout le nom de classe vers son ID réel dans target['labels']."""
-    sources = list(loader[1:]) if isinstance(loader, (tuple, list)) else []
-    ds = dataset
-    while ds is not None:
-        for attr in ("class_to_idx", "idx_to_class", "label_map", "classes"):
-            if hasattr(ds, attr):
-                sources.append(getattr(ds, attr))
-        ds = getattr(ds, "dataset", None)
-
-    # 1. Priorité aux dictionnaires explicites {nom: id} ou {id: nom}
-    for src in sources:
-        if isinstance(src, dict):
-            if classe in src and isinstance(src[classe], int):
-                return src[classe]
-            for k, v in src.items():
-                if v == classe and isinstance(k, int):
-                    return k
-
-    # 2. Repli sur une liste/tuple de noms (en vérifiant si les labels commencent à 1)
-    for src in sources:
-        if isinstance(src, (list, tuple)) and classe in src:
-            idx = src.index(classe)
-            # Si la liste ne contient pas 'background' mais que le max des labels == len(src),
-            # alors les classes sont indexées de 1 à N (0 réservé au fond).
-            noms_min = [str(x).lower() for x in src]
-            if "background" not in noms_min and "__background__" not in noms_min:
-                label_min = min(
-                    int(dataset[i][1]["labels"].min())
-                    for i in range(min(50, len(dataset)))
-                    if len(dataset[i][1]["labels"]) > 0
-                )
-                if label_min >= 1:
-                    return idx + 1
-            return idx
-
-    return None
-
-def _contient_classe(
-    target: dict, classe_a_augmenter: str, classe_id: int | None
-) -> bool:
-    """Indique si le dictionnaire d'annotations contient la classe cible."""
-    labels = target.get("labels")
-    if labels is None:
-        return False
-    if isinstance(labels, torch.Tensor):
-        if classe_id is None:
-            raise ValueError(
-                f"Impossible de convertir '{classe_a_augmenter}' en identifiant entier "
-                f"pour comparer avec target['labels'] ({labels})."
+    def __getitem__(self, idx):
+        real_idx, augment = self.index_map[idx]
+        img, target = self.base_ds[real_idx]
+        if augment:
+            img, target = self.aug(img, target)
+            target["area"] = (
+                (target["boxes"][:, 2] - target["boxes"][:, 0])
+                * (target["boxes"][:, 3] - target["boxes"][:, 1])
             )
-        return bool((labels == classe_id).any().item())
-    return classe_a_augmenter in labels or (
-        classe_id is not None and classe_id in labels
-    )
+        return img, target
 
-# def augmenter_dataset(
-#     loader: tuple,
-#     classe_a_augmenter: str,
-#     nb_copies: int = 3,
-# ) -> tuple:
-#     """Retourne un nouveau loader enrichi par augmentation sur une classe cible.
+def data_augmentation(loaders : DataLoader, target_class : str, factor : int = 3):
+    neudet_controller = NEUDETController()
+    mapping = neudet_controller.get_mapping()
 
-#     Le loader d'entrée n'est pas modifié.
-
-#     Args:
-#         loader (tuple): Résultat de `load_neu_dataset()` contenant le dict des splits en index 0.
-#         classe_a_augmenter (str): Nom de la classe à augmenter (ex. "pitted_surface").
-#         nb_copies (int, optional): Nombre de variantes générées par image cible. Defaults to 3.
-
-#     Returns:
-#         tuple: Nouveau loader dont seul le split "train" est augmenté.
-#     """
-#     train_loader: DataLoader = loader[0]["train"]
-
-#     if nb_copies <= 0:
-#         splits = {**loader[0]}
-#         return (splits, *loader[1:]) if isinstance(loader, tuple) else [splits, *loader[1:]]
-
-#     rng = np.random.default_rng()
-#     ops_geom = ("flip_h", "flip_v", "rot_90", "rot_180", "rot_270")
-#     classe_id = _resoudre_classe_id(loader, train_loader.dataset, classe_a_augmenter)
-
-#     nouvelles_donnees: list[tuple[tv_tensors.Image, dict]] = []
-
-#     for idx in range(len(train_loader.dataset)):
-#         img_base, item = train_loader.dataset[idx]
-#         if not _contient_classe(item, classe_a_augmenter, classe_id):
-#             continue
-
-#         if item == classe_a_augmenter:
-#             boites = item["boxes"]
-#             for _ in range(nb_copies):
-#                 op = str(rng.choice(ops_geom))
-#                 img_aug, boites_aug = _appliquer_geom(img_base, boites, op)
-#                 img_aug = F.adjust_brightness(img_aug, float(rng.uniform(0.8, 1.2)))
-#                 img_aug = F.adjust_contrast(img_aug, float(rng.uniform(0.8, 1.25)))
-
-#                 nouvel_item = {
-#                     k: v.clone() if isinstance(v, torch.Tensor) else copy.deepcopy(v)
-#                     for k, v in item.items()
-#                 }
-#                 nouvel_item["boxes"] = boites_aug
-#                 nouvelles_donnees.append((tv_tensors.Image(img_aug), nouvel_item))
-
-#     dataset_augmente = ConcatDataset(
-#         [train_loader.dataset, _DatasetMemoire(nouvelles_donnees)]
-#     )
-#     nouveau_train_loader = DataLoader(
-#         dataset_augmente,
-#         batch_size=train_loader.batch_size,
-#         shuffle=True,
-#         num_workers=train_loader.num_workers,
-#         collate_fn=train_loader.collate_fn,
-#         pin_memory=train_loader.pin_memory,
-#         drop_last=train_loader.drop_last,
-#     )
-
-#     splits_augmentes = {**loader[0], "train": nouveau_train_loader}
-#     loader_augmente = (
-#         (splits_augmentes, *loader[1:])
-#         if isinstance(loader, tuple)
-#         else [splits_augmentes, *loader[1:]]
-#     )
-
-#     LOGGER.info(
-#         "Classe '%s' augmentée : +%d images ajoutées (train total : %d).",
-#         classe_a_augmenter,
-#         len(nouvelles_donnees),
-#         len(dataset_augmente),
-#     )
-#     return loader_augmente
-
-def augmenter_dataset(
-    loader: tuple,
-    classe_a_augmenter: str,
-    nb_copies: int = 3,
-) -> tuple:
-    """Retourne un nouveau loader enrichi par augmentation sur une classe cible.
-
-    Le loader d'entrée n'est pas modifié.
-
-    Args:
-        loader (tuple): Résultat de `load_neu_dataset()` (`(splits_dict, ...)`).
-        classe_a_augmenter (str): Nom de la classe à augmenter (ex. "pitted_surface").
-        nb_copies (int, optional): Nombre de variantes générées par image cible. Defaults to 3.
-
-    Returns:
-        tuple: Nouveau loader dont seul le split "train" est augmenté.
-    """
-    splits, *reste = loader
-    train_loader: DataLoader = splits["train"]
-
-    if nb_copies <= 0:
-        return ({**splits}, *reste)
-
-    dataset_train = train_loader.dataset
-    classe_id = _resoudre_classe_id(loader, dataset_train, classe_a_augmenter)
-    rng = np.random.default_rng()
-    ops_geom = ("flip_h", "flip_v", "rot_90", "rot_180", "rot_270")
-    nouvelles_donnees: list[tuple[tv_tensors.Image, dict]] = []
+    target_class_id = mapping[target_class]
     
-    for idx in range(len(dataset_train)):
-        img_base, item = dataset_train[idx]
-        if not _contient_classe(item, classe_a_augmenter, classe_id):
-            continue
-
-        for _ in range(nb_copies):
-            op = str(rng.choice(ops_geom))
-            img_aug, boites_aug = _appliquer_geom(img_base, item["boxes"], op)
-            img_aug = F.adjust_brightness(img_aug, float(rng.uniform(0.8, 1.2)))
-            img_aug = F.adjust_contrast(img_aug, float(rng.uniform(0.8, 1.25)))
-
-            nouvel_item = {
-                k: v.clone() if isinstance(v, torch.Tensor) else copy.deepcopy(v)
-                for k, v in item.items()
-                if k != "boxes"
-            }
-            nouvel_item["boxes"] = boites_aug
-            nouvelles_donnees.append((tv_tensors.Image(img_aug), nouvel_item))
-
-    if not nouvelles_donnees:
-        LOGGER.warning("Aucune image trouvée pour la classe '%s'.", classe_a_augmenter)
-        return ({**splits}, *reste)
-
-    dataset_augmente = ConcatDataset([dataset_train, _DatasetMemoire(nouvelles_donnees)])
-    nouveau_train_loader = DataLoader(
-        dataset_augmente,
-        batch_size=train_loader.batch_size,
-        shuffle=True,
-        num_workers=train_loader.num_workers,
-        collate_fn=train_loader.collate_fn,
-        pin_memory=train_loader.pin_memory,
-        drop_last=train_loader.drop_last,
-    )
-
-    LOGGER.info(
-        "Classe '%s' (id=%s) : %d images sources -> +%d images ajoutées (train total : %d).",
-        classe_a_augmenter,
-        classe_id,
-        len(nouvelles_donnees) // nb_copies,
-        len(nouvelles_donnees),
-        len(dataset_augmente),
-    )
-    return ({**splits, "train": nouveau_train_loader}, *reste)
+    aug = T.Compose([
+        T.RandomHorizontalFlip(0.5),
+        T.RandomVerticalFlip(0.5),
+        T.ColorJitter(brightness=0.2, contrast=0.2),
+        T.RandomAffine(degrees=10, translate=(0.05, 0.05), scale=(0.9, 1.1)),
+        T.SanitizeBoundingBoxes(),   # retire les boxes dégénérées (et leurs labels)
+    ])
+    base_train_ds = loaders["train"]
+    train_ds = OversampledClassAug(base_train_ds, aug, target_class = target_class_id, factor = factor)
+    print(len(base_train_ds), "->", len(train_ds))
+    return train_ds
 
 def executer_pipeline_reduced(
     epochs: int = 40,
@@ -349,6 +130,7 @@ def executer_pipeline_reduced(
     )
     duree = time.perf_counter() - t0
     duree_moy = duree/ n
+    torch.save(model, f"{ROOT}/models/yolo_reduced.pt")
 
     return evaluer_ap_par_classe(model), duree_moy
 
@@ -361,11 +143,11 @@ def executer_pipeline_augmented(
     nom_run: str = "neu_yolov8n",
 ) -> None:
     """Exécute le pipeline complet de détection d'objets avec YOLOv8 sur un dataset augmenté."""
-    loader_base = augmenter_dataset(load_imbalanced_neu(sampler=DataSampler.by_counts({"pitted_surface": 15})), classe_a_augmenter)
+    loader_base =load_imbalanced_neu(sampler=DataSampler.by_counts({"pitted_surface": 15}))
     if loader_base is None:
         raise RuntimeError("Impossible de charger le dataset de base.")
 
-    loader_augmente = augmenter_dataset(
+    loader_augmente = data_augmentation(
         loader=loader_base,
         classe_a_augmenter=classe_a_augmenter,
         nb_copies=nb_copies,
@@ -410,6 +192,7 @@ def executer_pipeline_augmented(
     )
     duree = time.perf_counter() - t0
     duree_moy = duree/ n
+    torch.save(model, f"{ROOT}/models/yolo_augmented.pt")
 
     return evaluer_ap_par_classe(model), duree_moy
 
@@ -519,26 +302,3 @@ def exporter_dataset_yolo(loader: tuple, dossier_sortie: Path) -> Path:
 
     LOGGER.info("Dataset YOLO exporté dans %s (%d classes).", dossier_sortie, len(noms_yolo))
     return data_yaml
-
-def afficher_metriques(res: dict, duree_moy : int) -> None:
-
-    print(f"mAP@50    : {res['map50']:.4f}")
-    print(f"mAP@50-95 : {res['map50_95']:.4f}\n")
-    print(f"temps d'inférence : {duree_moy:2e}\n")
-
-    lignes = sorted(res.get("par_classe", []), key=lambda x: x["ap50"], reverse=True)
-    if not lignes:
-        return
-
-    largeur = max(len("Classe"), *(len(c["classe"]) for c in lignes))
-    entete = f"{'Classe':<{largeur}} | {'mAP@50':>10} | {'mAP@50-95':>10} | {'Écart loc.':>10}"
-
-    print(entete)
-    print("-" * len(entete))
-    for c in lignes:
-        print(
-            f"{c['classe']:<{largeur}} | "
-            f"{c['ap50']:>10.4f} | "
-            f"{c['ap50_95']:>10.4f} | "
-            f"{c['ecart_localisation']:>10.4f}"
-        )
