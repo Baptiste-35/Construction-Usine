@@ -714,20 +714,32 @@ def evaluer_yolo_plus_sam(
 
 
 def executer_pipeline_detection(
-    epochs: int = 40, imgsz: int = 320, modele_base: str = "yolov8n.pt", nom_run: str = "neu_yolov8n"
+    epochs: int = 40,
+    imgsz: int = 320,
+    modele_base: str = "yolov8n.pt",
+    nom_run: str = "neu_yolov8n",
+    forcer_entrainement: bool = False,
 ) -> Path:
-    """Lance l'entraînement, l'évaluation et sauvegarde bilan_yolo_sam.json.
+    """Exécute la pipeline YOLO + MobileSAM et sauvegarde bilan_yolo_sam.json.
+
+    Réutilise `weights/best.pt` s'il existe déjà sous `models/`, sauf si
+    `forcer_entrainement` vaut True.
 
     Args:
         epochs (int, optional): Nombre d'époques d'entraînement.
         imgsz (int, optional): Résolution des images.
         modele_base (str, optional): Poids pré-entraînés de départ.
         nom_run (str, optional): Nom du dossier de sauvegarde.
+        forcer_entrainement (bool, optional): Force le réentraînement même si `best.pt` existe.
 
     Returns:
         Path: Chemin vers le fichier bilan_yolo_sam.json généré.
     """
-    entrainer_yolo_neu(epochs=epochs, imgsz=imgsz, modele_base=modele_base, nom_run=nom_run)
+    poids_best = dossier_run(nom_run) / "weights" / "best.pt"
+    if forcer_entrainement or not poids_best.exists():
+        entrainer_yolo_neu(epochs=epochs, imgsz=imgsz, modele_base=modele_base, nom_run=nom_run)
+    else:
+        LOGGER.info("Poids existants détectés (%s) : entraînement ignoré.", poids_best)
     modele = charger_modele_neu(nom_run)
     bilan_seuils = analyser_seuils_et_tester(modele, imgsz=imgsz, seuil_iou=0.5, cout_fn=5.0, cout_fp=1.0)
     bilan_sam = evaluer_yolo_plus_sam(modele, conf=bilan_seuils["seuil_cout_min"], imgsz=imgsz)
